@@ -2,7 +2,8 @@
 import sys
 import numpy as np
 import numpy.random as npr
-from scipy import hamming, interpolate
+from numpy import hamming
+from scipy import interpolate
 import scipy
 
 import matplotlib
@@ -11,7 +12,6 @@ matplotlib.use("Agg")
 import sys
 import numpy as np
 
-np.random.seed(0)
 import seaborn as sns
 
 sns.set()
@@ -20,7 +20,7 @@ import matplotlib.cm as cm
 import json
 
 import micarrayx
-from hark_tf import read_hark_tf
+from hark_tf.read_mat import read_hark_tf
 from hark_tf.read_param import read_hark_tf_param
 from hark_tf.sorting_mat import permutation_hark_tf
 
@@ -216,7 +216,7 @@ def main():
     if options.plot_h_file is not None:
         # plot heat map
         ax = sns.heatmap(m_power.transpose(), cbar=False, cmap=cm.Greys)
-        sns.plt.axis("off")
+        plt.axis("off")
         sns.despine(
             fig=None,
             ax=None,
@@ -231,15 +231,15 @@ def main():
         ax.tick_params(labelbottom="off")
         ax.tick_params(labelleft="off")
         outfilename_heat = options.plot_h_file
-        sns.plt.savefig(outfilename_heat, bbox_inches="tight", pad_inches=0.0)
+        plt.savefig(outfilename_heat, bbox_inches="tight", pad_inches=0.0)
         print("[save]", outfilename_heat, m_power.shape)
 
     if options.plot_hb_file is not None:
-        sns.plt.clf()
+        plt.clf()
         sns.heatmap(m_power, cbar=True, cmap=cm.Greys)
         outfilename_heat_bar = options.plot_hb_file
-        sns.plt.savefig(outfilename_heat_bar, bbox_inches="tight", pad_inches=0.0)
-        sns.plt.clf()
+        plt.savefig(outfilename_heat_bar, bbox_inches="tight", pad_inches=0.0)
+        plt.clf()
         print("[save]", outfilename_heat_bar, m_power.shape)
 
 if __name__ == "__main__":

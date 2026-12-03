@@ -29,7 +29,7 @@ def main():
         dest="volume",
         help="volumes of input sound (0<=v<=1)",
         default=1.0,
-        type=str,
+        type=float,
         metavar="VOL",
     )
     parser.add_option(
@@ -67,27 +67,9 @@ def main():
     wav_length = 0
     for wav_info in data:
         if nch != wav_info[2]:
-            print(
-                "[ERROR] #channel error:",
-                nch,
-                "!=",
-                wav_info[2],
-                "(",
-                wav_info[3],
-                ")",
-                file=sys.stderr,
-            )
+            parser.error("input files must have matching channel counts")
         if fs != wav_info[1]:
-            print(
-                "[ERROR] sampling rate error",
-                fs,
-                "!=",
-                wav_info[1],
-                "(",
-                wav_info[3],
-                ")",
-                file=sys.stderr,
-            )
+            parser.error("input files must have matching sampling rates")
         if wav_length < wav_info[0].shape[1]:
             wav_length = wav_info[0].shape[1]
     print("... mixing")
@@ -96,24 +78,26 @@ def main():
     if options.normalization is not None:
         arr = options.normalization.split(",")
         normalization = list(map(float, arr))
+        if len(normalization) != len(data):
+            parser.error("--normalize requires one value per input file")
 
     for i, wav_info in enumerate(data):
         l = wav_info[0].shape[1]
         wav = wav_info[0].astype("float")
         if normalization is not None:
             v = normalization[i]
-            amp = np.max(np.abs(wav))
+            amp = np.max(np.abs(wav), initial=0)
             print("[INFO] max amplitude:", amp, "->", v)
-            wav = wav * v / amp
+            wav = wav * v / amp if amp > 0 else wav
         mix_wavdata[:, :l] += wav
-    amp = np.max(np.abs(mix_wavdata))
+    amp = np.max(np.abs(mix_wavdata), initial=0)
     print("[INFO] max amplitude:", amp)
-    g = 32767.0 / amp * src_volume
+    g = 32767.0 / amp * src_volume if amp > 0 else 0
     print("[INFO] scaling gain:", g)
     mix_wavdata *= g
     # save data
     if output_filename != None:
-        micarrayx.save_mch_wave(mix_wavdata, output_filename)
+        micarrayx.save_mch_wave(mix_wavdata, output_filename, framerate=fs)
 
 if __name__ == "__main__":
     main()

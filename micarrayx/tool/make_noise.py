@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """ command: micarrayx-make-noise
 """
-from scipy import ceil, complex64, float64, hamming, zeros
+from numpy import complex64
 import wave
 import array
 from matplotlib import pylab as pl
@@ -23,6 +23,11 @@ from optparse import OptionParser
 def rand_noise(x):
     rad = npr.rand() * 2 * math.pi
     return math.cos(rad) + 1j * math.sin(rad)
+
+
+def noise_frame_count(nsamples, fft_len, step):
+    """Number of frames covering all samples, including a padded final frame."""
+    return max(1, 1 + int(np.ceil((nsamples - fft_len) / step)))
 
 
 def make_white_noise_freq(nch, length, fftLen, step):
@@ -48,17 +53,20 @@ def make_white_noise_freq(nch, length, fftLen, step):
 
     """
     # stft length <-> samples
-    src_volume = 1
-    data = np.zeros((nch, int(length), fftLen // 2 + 1), dtype=complex64)
-    v_make_noise = np.vectorize(rand_noise)
-    data = v_make_noise(data)
+    if int(length) != length or length < 1:
+        raise ValueError("length must be a positive integer frame count")
+    data = np.exp(2j * math.pi * npr.random((nch, int(length), fftLen // 2 + 1)))
+    # DC and (for even FFT lengths) Nyquist must be real for real-valued noise.
+    data[..., 0] = npr.choice([-1, 1], size=data.shape[:2])
+    if fftLen % 2 == 0:
+        data[..., -1] = npr.choice([-1, 1], size=data.shape[:2])
 
     # win = hamming(fftLen) # ハミング窓
     win = np.array([1.0] * fftLen)
     out_data = []
     for mic_index in range(data.shape[0]):
         spec = data[mic_index]
-        full_spec = micarrayx.make_full_spectrogram(spec)
+        full_spec = micarrayx.make_full_spectrogram(spec, fftLen)
         # s_sum=np.mean(np.abs(full_spec)**2,axis=1)
         # print "[CHECK] power(spec/frame):",np.mean(s_sum)
         out_data.append(full_spec)
@@ -205,31 +213,34 @@ def main():
     # save data
     nch = options.channel
     fftLen = 512
-    step = fftLen / 4
+    step = fftLen // 4
     nsamples = None
     if options.samples != None:
         nsamples = options.samples
-        length = ((nsamples - (fftLen - step)) - 1) / step + 1
+        length = noise_frame_count(nsamples, fftLen, step)
     elif options.frames != None:
         length = options.frames
         nsamples = length * step + (fftLen - step)
     elif options.duration != None:
-        nsamples = options.samplingrate * options.duration
-        length = ((nsamples - (fftLen - step)) - 1) / step + 1
+        nsamples = int(round(options.samplingrate * options.duration))
+        length = noise_frame_count(nsamples, fftLen, step)
     elif options.template != None:
         wav_filename = options.template
         print("... reading", wav_filename)
         wav_data = micarrayx.read_mch_wave(wav_filename)
         nsamples = wav_data["nframes"]
         nch = wav_data["nchannels"]
-        length = ((nsamples - (fftLen - step)) - 1) / step + 1
+        options.samplingrate = wav_data["framerate"]
+        length = noise_frame_count(nsamples, fftLen, step)
     else:
         print(
             "[ERROR] unknown duration (please indicate --duration, --samples, or --frames)",
             file=sys.stderr,
         )
-        quit()
+        raise SystemExit(2)
 
+    if nsamples <= 0 or length <= 0:
+        parser.error("duration, samples, or frames must be positive")
     print("#channels:", nch)
     print("#frames:", length)
     print("#samples:", nsamples)
@@ -238,7 +249,7 @@ def main():
 
     g = 32767.0 * options.amp
     print("[INFO] gain:", g)
-    mch_wavdata = mch_wavdata * g
+    mch_wavdata = mch_wavdata[:, :nsamples] * g
     micarrayx.save_mch_wave(
         mch_wavdata, output_filename, sample_width=2, framerate=options.samplingrate
     )

@@ -1,0 +1,17 @@
+name: Tests
+on: [push, pull_request]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kojima-r/HARK_TF_Parser
+          path: HARK_TF_Parser
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e ./HARK_TF_Parser -e '.[test]'
+      - run: python -m pytest -q

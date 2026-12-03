@@ -3,7 +3,8 @@
 import sys
 import numpy as np
 import numpy.random as npr
-from scipy import hamming, interpolate
+from numpy import hamming
+from scipy import interpolate
 import scipy
 import math
 
@@ -39,60 +40,32 @@ def estimate_correlation_r(spec1, spec2, win_size, step):
 
 
 def estimate_correlation(spec1, spec2, win_size, step):
-    # ch,frame,spec
-    n_ch1 = spec1.shape[0]
-    n_ch2 = spec2.shape[0]
-    n_frame = spec1.shape[1]
-    n_bin = spec1.shape[2]
-    corr = np.zeros((n_frame, n_bin, n_ch1, n_ch2), dtype=complex)
+    """Sample cross-covariance, shaped (block, bin, channel1, channel2).
 
-    # out_corr: frame,spec,ch1,ch2
-    now_frame = 0
+    Wiener filtering needs covariance in the original signal units. Normalizing
+    each channel to unit variance loses the gain needed to reconstruct a target.
+    """
+    spec1, spec2 = np.asarray(spec1), np.asarray(spec2)
+    if spec1.ndim != 3 or spec2.ndim != 3 or spec1.shape[1:] != spec2.shape[1:]:
+        raise ValueError("spectra must have matching frame and frequency axes")
+    if int(win_size) != win_size or win_size < 2:
+        raise ValueError("win_size must be an integer of at least 2")
+    if int(step) != step or step <= 0:
+        raise ValueError("step must be a positive integer")
+    win_size, step = int(win_size), int(step)
     out = []
-    while now_frame + win_size <= n_frame:
-        corr = np.zeros((n_bin, n_ch1, n_ch2), dtype=complex)
-        s1 = np.transpose(spec1[:, now_frame : now_frame + win_size, :], (1, 0, 2))
-        s2 = np.transpose(spec2[:, now_frame : now_frame + win_size, :], (1, 0, 2))
-        es1 = np.mean(s1, axis=0)
-        es2 = np.mean(s2, axis=0)
-        # t,ch,spec
-        es1 = np.tile(es1, (win_size, 1, 1))
-        es2 = np.tile(es2, (win_size, 1, 1))
-        ss1 = s1 - es1
-        ss2 = s2 - es2
-        for i in range(n_ch1):
-            for j in range(n_ch2):
-                cij = np.sum(ss1[:, i, :] * ss2[:, j, :].conj(), axis=0) / (
-                    win_size - 1
-                )
-                cii = np.sum(ss1[:, i, :] * ss1[:, i, :].conj(), axis=0) / (
-                    win_size - 1
-                )
-                cjj = np.sum(ss2[:, j, :] * ss2[:, j, :].conj(), axis=0) / (
-                    win_size - 1
-                )
-                # print cij[64]/np.sqrt(cii[64]*cjj[64])
-                corr[:, i, j] = cij / np.sqrt(cii * cjj)
-        out.append(corr)
-        # repmat(es2,(1,win_size,1))
-        # o=np.mean(corr[now_frame:now_frame+win_size],axis=0)
-        now_frame += step
-
-    return np.array(out)
+    for start in range(0, spec1.shape[1] - win_size + 1, step):
+        s1 = spec1[:, start:start + win_size]
+        s2 = spec2[:, start:start + win_size]
+        s1 = s1 - s1.mean(axis=1, keepdims=True)
+        s2 = s2 - s2.mean(axis=1, keepdims=True)
+        out.append(np.einsum("ctf,dtf->fcd", s1, s2.conj()) / (win_size - 1))
+    shape = (len(out), spec1.shape[2], spec1.shape[0], spec2.shape[0])
+    return np.asarray(out, dtype=complex).reshape(shape)
 
 
 def estimate_self_correlation(spec1):
-    # ch,frame,spec -> frame,spec,ch
-    n_ch1 = spec1.shape[0]
-    n_frame = spec1.shape[1]
-    n_bin = spec1.shape[2]
-    corr = np.zeros((1, n_bin, n_ch1, n_ch1), dtype=complex)
-
-    # out_corr: frame,spec,ch1,ch2
-    for fbin in range(n_bin):
-        vec_x = [spec1[i, :, fbin] for i in range(n_ch1)]
-        corr[0, fbin, :, :] = np.corrcoef(vec_x)
-    return corr
+    return estimate_correlation(spec1, spec1, spec1.shape[1], 1)
 
 
 def get_beam_vec(tf_config, src_index):
@@ -110,7 +83,7 @@ def get_beam_vec(tf_config, src_index):
 
 def get_all_sidelobe(tf_config, w):
     sidelobe = {}
-    for src_index in range(len(tf_config["tf"])):
+    for src_index in tf_config["tf"]:
         tf = tf_config["tf"][src_index]
         pos = tf["position"]
         th = math.atan2(pos[1], pos[0])  # -pi ~ pi
@@ -142,7 +115,7 @@ def save_sidelobe(filename, tf_config, w, sf_bin, clear_flag=True):
     gains = []
     for theta, gain in list(sidelobe.items()):
         thetas.append(theta)
-        gains.append(20 * np.log10(np.absolute(gain)))
+        gains.append(20 * np.log10(max(np.absolute(gain), 1e-20)))
     ## save
     if clear_flag:
         plt.clf()

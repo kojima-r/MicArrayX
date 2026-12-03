@@ -7,10 +7,55 @@ a multi-channel recording is simulated using a single-channel sound source file 
 
 
 # Installation
+
+For development with modern NumPy and SciPy, create a separate conda environment.
+If `HARK_TF_Parser/` has already been cloned, use that checkout:
+
+```sh
+conda env create -f environment.yml
+conda activate micarrayx-test
+python -m pip install -e ./HARK_TF_Parser -e '.[test]'
+python -m pytest -q
+```
+
+The test suite has been verified with Python 3.12, NumPy 2.5.5, and SciPy 1.18.1.
+The environment file leaves library versions open so new environments receive
+current compatible releases. The previous requirements contained obsolete
+environment-specific pins; runtime dependencies are now also declared in `setup.py`.
+
+For installation directly from GitHub:
+
 ```
 pip install git+https://github.com/kojima-r/HARK_TF_Parser.git
 pip install git+https://github.com/kojima-r/MicArrayX.git
 ```
+
+## Tests and numerical conventions
+
+`python -m pytest -q` runs deterministic unit and command integration tests.
+Tests generate short PCM WAV files and HARK transfer-function archives locally;
+they use the real HARK parser and require no example downloads or HARK executable.
+The simulation, MUSIC localization, and separation pipeline is covered together.
+
+- Audio arrays use `(channel, sample)` order. PCM widths of 8, 16, 24, and 32 bits
+  are supported; 8-bit samples are centered around zero in memory. Writes clip to
+  the PCM range instead of wrapping on overflow.
+- STFT pads the last frame with zeros. ISTFT divides by the sum of squared
+  windows, correcting the previous attenuation. Its output includes this padding;
+  trim to the original sample count when an exact duration is needed. Window
+  positions with zero overlap weight cannot be reconstructed.
+- MUSIC direction columns follow `tf_config["tf"]` insertion order, including
+  transfer functions with nonconsecutive IDs.
+- `estimate_correlation` returns sample cross-covariance in signal units. This
+  corrects the previous unit-variance normalization that changed Wiener gains.
+  `wiener_filter_freq` averages covariance blocks into one stationary filter.
+
+The current external HARK parser emits a NumPy 2.5 deprecation warning for
+assigning `array.shape`. This does not prevent parsing or passing the tests.
+The clone's source is left unchanged.
+
+To build API documentation, install the optional tools with
+`python -m pip install -e '.[docs]'`, then run `make -C docs all`.
 # Tutorial
 
 MicArrayX_tutorial.ipynb: https://drive.google.com/file/d/1JOuaxaddUbI7m9Tjm_LaFdjWkQL4Kf4o/view?usp=sharing

@@ -71,7 +71,7 @@ def main():
         "--segment_size",
         dest="seg_size",
         help="threshold of minimum segment size (second)",
-        default=None,
+        default=0.0,
         type=float,
         metavar="DURATION",
     )
@@ -117,7 +117,7 @@ def main():
     data = (wav, fs, nch, wav_filename)
     print("... checking segments")
     length = 512
-    step = length / 4
+    step = length // 4
     win = [1.0] * length
     ch = options.target_channel
     if ch >= nch:
@@ -140,7 +140,7 @@ def main():
             if thresh_zcc != None and x_zcc[m] < thresh_zcc:
                 segment_enabled_flag = False
             if not segment_enabled_flag:
-                frame_segs.append((start_fram, m))
+                frame_segs.append((start_frame, m))
         else:
             if thresh_pow != None and x_power[m] >= thresh_pow:
                 segment_enabled_flag = True
@@ -149,9 +149,12 @@ def main():
             if thresh_zcc != None and x_zcc[m] >= thresh_zcc:
                 segment_enabled_flag = True
             if segment_enabled_flag:
-                start_fram = m
+                start_frame = m
+    if segment_enabled_flag:
+        frame_segs.append((start_frame, nframe))
     print("... detected segments by frame-based thresholds")
-    sample_segs = [(seg[0] * step, seg[1] * step + length) for seg in frame_segs]
+    sample_segs = [(seg[0] * step, min(seg[1] * step + length, wav.shape[1]))
+                   for seg in frame_segs]
     print(sample_segs)
     print("... detected segments")
     filtered_segs = [
@@ -164,7 +167,7 @@ def main():
         if options.output_file != None:
             o = options.output_file % seg_id
             print("[save]", o)
-            micarrayx.save_mch_wave(w, o)
+            micarrayx.save_mch_wave(w, o, params=wav_data["params"])
     #
     plt.subplot(4, 1, 1)
     disable_xy_label = False
@@ -203,9 +206,7 @@ def main():
     plt.ylabel("ZCC")
     plt.plot(x_zcc)
 
-    try:
+    if options.plot_output is not None:
         plt.savefig(options.plot_output, dpi=72)
-    except:
-        print("[WARN] too short (plot fail)")
 if __name__ == "__main__":
     main()

@@ -11,7 +11,16 @@ setuptools.setup(
     long_description="A python library for microphone array signal processing",
     long_description_content_type="text/markdown",
     url="https://github.com/kojima-r/PyMicArrayX",
-    packages=setuptools.find_packages(),
+    packages=setuptools.find_packages(include=["micarrayx", "micarrayx.*"]),
+    python_requires=">=3.10",
+    install_requires=[
+        "numpy>=2.0",
+        "scipy>=1.14",
+        "matplotlib>=3.8",
+        "seaborn>=0.13",
+        "HARK-TF-PARSER>=0.1",
+    ],
+    extras_require={"test": ["pytest>=8"], "docs": ["pdoc3>=0.10"]},
     entry_points={
         "console_scripts": [
             "micarrayx-make-noise= micarrayx.tool.make_noise:main",
@@ -32,7 +41,7 @@ setuptools.setup(
        ],
     },
     classifiers=[
-        "Programming Language :: Python :: 3.7",
+        "Programming Language :: Python :: 3",
         "License :: OSI Approved :: MIT License",
         "Operating System :: OS Independent",
     ],

@@ -8,7 +8,8 @@ import math
 import numpy as np
 import numpy.random as npr
 import array
-from scipy import hamming, interpolate, linalg
+from numpy import hamming
+from scipy import interpolate, linalg
 
 import matplotlib
 

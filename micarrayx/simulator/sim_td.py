@@ -8,6 +8,7 @@ import math
 import numpy as np
 import numpy.random as npr
 import array
+import micarrayx
 
 
 def gen_random_source(num, near, far, num_type):
@@ -43,7 +44,7 @@ def rec_source(wavdata, src_wavdata, start_frame):
 def concat_waves(waves):
     max_len = max([w.shape[0] for w in waves])
     aligned_waves = [
-        np.r_[w, np.zeros(max_len - w.shape[0], dtype="int16")] for w in waves
+        np.r_[w, np.zeros(max_len - w.shape[0], dtype=w.dtype)] for w in waves
     ]
     return np.vstack(aligned_waves)
 
@@ -114,29 +115,16 @@ def main():
     mic_pos = read_hark_tf_param(tf_filename)
     print("# mic positions:", mic_pos)
     wav_filename = sys.argv[2]
-    wr = wave.open(wav_filename, "rb")
+    wav_data = micarrayx.read_mch_wave(wav_filename)
     out_filename = sys.argv[3]
     src_theta = None
     src_distance = None
     if len(sys.argv) >= 6:
-        src_theta = float(sys.argv[4]) * math.pi / 180.0
-        src_distance = float(sys.argv[5])
+        src_distance = float(sys.argv[4])
+        src_theta = float(sys.argv[5]) * math.pi / 180.0
 
-    # print info
-    print("# channel num : ", wr.getnchannels())
-    print("# sample size : ", wr.getsampwidth())
-    print("# sampling rate : ", wr.getframerate())
-    print("# frame num : ", wr.getnframes())
-    print("# params : ", wr.getparams())
-    print("# sec : ", float(wr.getnframes()) / wr.getframerate())
-
-    # reading data
-    data = wr.readframes(wr.getnframes())
-    nch = wr.getnchannels()
-    wavdata = np.frombuffer(data, dtype="int16")
-    samplingrate = wr.getframerate()
-    mono_wavdata = wavdata[1::nch]
-    wr.close()
+    samplingrate = wav_data["framerate"]
+    mono_wavdata = wav_data["wav"][0]
 
     # gen source
     src_num = 1
@@ -145,9 +133,9 @@ def main():
     src_type = 1
     srcs = None
     if src_distance != None and src_theta != None:
-        srcs = gen_random_source(src_num, src_near, src_far, src_type)
-    else:
         srcs = gen_const_source(src_distance, src_theta, 0)
+    else:
+        srcs = gen_random_source(src_num, src_near, src_far, src_type)
     print("# src :", srcs)
 
     # compute time delay
@@ -158,25 +146,16 @@ def main():
     print("# delay (sample):", mic_delay_sample)
 
     # shift samples with time delay
-    all_wav = [np.zeros(0, dtype="int16") for i in range(len(mic_pos))]
+    all_wav = [np.zeros(0, dtype=mono_wavdata.dtype) for i in range(len(mic_pos))]
     all_delay_wav = [
-        rec_source(w, mono_wavdata, mic_delay_sample[index]) * mic_volume[index]
-        for index, w in enumerate(all_wav)
+        rec_source(w, mono_wavdata, mic_delay_sample[pos[0]]) * mic_volume[pos[0]]
+        for pos, w in zip(mic_pos, all_wav)
     ]
     print(all_delay_wav)
 
     # concatnate mics(channels)
-    mch_wavdata = concat_waves(all_delay_wav).transpose()
-    print(mch_wavdata.shape)
-    # save data
-    out_wavdata = mch_wavdata.copy(order="C")
-    print(out_wavdata.shape)
-    ww = wave.Wave_write(out_filename)
-    ww.setparams(wr.getparams())
-    ww.setnchannels(out_wavdata.shape[1])
-    ww.setnframes(out_wavdata.shape[0])
-    ww.writeframes(array.array("h", out_wavdata.astype("int16").ravel()).tobytes())
-    ww.close()
+    mch_wavdata = concat_waves(all_delay_wav)
+    micarrayx.save_mch_wave(mch_wavdata, out_filename, params=wav_data["params"])
 
 if __name__ == "__main__":
     main()

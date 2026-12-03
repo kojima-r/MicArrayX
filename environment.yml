@@ -1,0 +1,13 @@
+name: micarrayx-test
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - numpy>=2.0
+  - scipy>=1.14
+  - matplotlib-base>=3.8
+  - seaborn>=0.13
+  - pytest>=8
+  - pip
+  - setuptools

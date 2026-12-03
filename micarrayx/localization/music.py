@@ -5,7 +5,8 @@ import sys
 import numpy as np
 import argparse
 import json
-from scipy import hamming, interpolate, linalg
+from numpy import hamming
+from scipy import interpolate, linalg
 
 import matplotlib
 
@@ -23,16 +24,17 @@ from hark_tf.read_param import read_hark_tf_param
 
 
 def slice_window(x, win_size, step):
-    l = x.shape[0]
-    N = win_size
-    M = int(np.ceil(float(l - N + step) / step))
-    out = []
-    for m in range(M):
-        start = step * m
-        if start + N <= l:
-            out.append(x[start : start + N])
-    o = np.stack(out, axis=0)
-    return o
+    x = np.asarray(x)
+    if int(win_size) != win_size or win_size <= 0:
+        raise ValueError("win_size must be a positive integer")
+    if int(step) != step or step <= 0:
+        raise ValueError("step must be a positive integer")
+    win_size, step = int(win_size), int(step)
+    out = [x[start:start + win_size]
+           for start in range(0, len(x) - win_size + 1, step)]
+    if not out:
+        return np.empty((0, win_size, *x.shape[1:]), dtype=x.dtype)
+    return np.stack(out)
 
 
 def estimate_spatial_correlation(spec, win_size, step):
@@ -91,7 +93,7 @@ def estimate_spatial_correlation2(spec, win_size, step):
         o = np.mean(corr[now_frame : now_frame + win_size], axis=0)
         out.append(o)
         now_frame += step
-    return np.array(out)
+    return np.asarray(out).reshape(-1, n_bin, n_ch, n_ch)
 
 
 f = [
@@ -162,6 +164,12 @@ def compute_music_spec(
         - k: 方向のインデックス
 
     """
+    if not 0 < src_num < spec.shape[0]:
+        raise ValueError("src_num must be between 1 and the number of channels minus 1")
+    if spec.shape[2] == 0:
+        raise ValueError("the frequency range must include at least one bin")
+    if weight_type not in ("uniform", "A"):
+        raise ValueError("unknown weight_type")
     corr = estimate_spatial_correlation(spec, win_size, step)
     power = np.zeros(
         (corr.shape[0], corr.shape[1], len(tf_config["tf"])), dtype=complex
@@ -169,9 +177,11 @@ def compute_music_spec(
     for frame, freq in np.ndindex((corr.shape[0], corr.shape[1])):
         # normalize correlation
         rxx = corr[frame, freq]
+        if not np.any(rxx):
+            continue  # Silence carries no direction information.
         r = rxx / np.max(np.absolute(rxx)+1.0e-20)
         # eigen value decomposition
-        e_val, e_vec = np.linalg.eig(r)
+        e_val, e_vec = np.linalg.eigh(r)
         # sort
         eigen_id = np.argsort(e_val)[::-1]
         e_val = e_val[eigen_id]
@@ -183,12 +193,14 @@ def compute_music_spec(
         else: # uniform
             weight = 1.0/corr.shape[1]
         # directions
-        for k, v in list(tf_config["tf"].items()):
+        # The direction axis follows dictionary order, not HARK's potentially sparse IDs.
+        for k, v in enumerate(tf_config["tf"].values()):
             a_vec = v["mat"][:, min_freq_bin + freq]
-            a_vec = a_vec / np.absolute(a_vec)
+            a_vec = np.divide(a_vec, np.abs(a_vec), out=np.zeros_like(a_vec, dtype=complex),
+                              where=np.abs(a_vec) > 0)
             s = np.dot(a_vec.conj(), e)
             power[frame, freq, k] = (
-                weight * np.dot(a_vec.conj(), a_vec) / np.dot(s, s.conj())
+                weight * np.vdot(a_vec, a_vec).real / max(np.vdot(s, s).real, 1e-12)
             )
     return power
 
@@ -476,6 +488,7 @@ def main():
         args.music_src_num,
         args.music_win_size,
         args.music_step,
+        weight_type=args.music_weight_type,
     )
 
     # save setting

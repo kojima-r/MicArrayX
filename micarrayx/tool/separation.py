@@ -9,7 +9,8 @@ import math
 import numpy as np
 import numpy.random as npr
 import array
-from scipy import hamming, interpolate, linalg
+from numpy import hamming
+from scipy import interpolate, linalg
 
 import micarrayx
 from micarrayx.simulator.sim_tf import *
@@ -112,7 +113,8 @@ def main():
     time_step=args.stft_step*1000.0/fs
 
     ## read timeline file
-    timeline_data = json.load(open(args.timeline))
+    with open(args.timeline) as fp:
+        timeline_data = json.load(fp)
     interval=timeline_data["interval"]
     tl=timeline_data["tl"]
 
@@ -141,17 +143,18 @@ def main():
                     )
                 eid=e["id"]
                 if eid not in sep_specs:
-                    sep_specs[eid]=[]
-                sep_specs[eid].append(ds_freq)
+                    # Keep absent frames silent so gaps retain their timing.
+                    sep_specs[eid] = np.zeros((nframe, nfreq_bin), dtype=complex)
+                sep_specs[eid][t] = ds_freq
     ## save separated wav files
     for eid, sep_spec in sep_specs.items():
         #print(eid)
         ds_freq=np.array([sep_spec])
-        recons_ds = micarrayx.istft_mch(ds_freq, win, args.stft_step)
+        recons_ds = micarrayx.istft_mch(ds_freq, win, args.stft_step)[:, :wav.shape[1]]
         ### save files
         out_filename=args.out+"."+str(eid)+".wav"
         print("[SAVE]",out_filename)
-        micarrayx.save_mch_wave(recons_ds * 32767.0, out_filename)
+        micarrayx.save_mch_wave(recons_ds * 32767.0, out_filename, framerate=fs)
         if args.out_sep_spectrogram_fig:
             out_filename=args.out+"."+str(eid)+".spec.png"
             micarrayx.localization.music.save_spectrogram(out_filename, ds_freq, ch=0)

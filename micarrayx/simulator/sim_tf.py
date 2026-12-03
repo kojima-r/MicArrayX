@@ -1,10 +1,7 @@
 # -*- coding: utf-8 -*-
 """ command: micarrayx-sim-tf
 """
-from scipy import ceil, complex64, float64, hamming, zeros
-from scipy.fftpack import fft
-from scipy import ifft
-from scipy.io.wavfile import read
+from numpy import hamming
 import wave
 import array
 from matplotlib import pylab as pl
@@ -60,12 +57,10 @@ def apply_tf_spec(data, fftLen, step, tf_config, src_index, noise_amp=0):
         # print "# src spectrogram:",spec.shape
         # print "# tf spectrogram:",tf_mono.shape
         tf_spec = spec * tf_mono
-        spec_c = np.conjugate(tf_spec[:, :0:-1])
-        out_spec = np.c_[tf_spec, spec_c[:, 1:]]
-        noise_spec = np.zeros_like(out_spec)
-        v_make_noise = np.vectorize(make_noise)
-        noise_spec = v_make_noise(noise_spec)
-        out_spec = out_spec + noise_amp * noise_spec
+        out_spec = micarrayx.make_full_spectrogram(tf_spec, fftLen)
+        if noise_amp:
+            noise_spec = np.exp(2j * math.pi * npr.random(out_spec.shape))
+            out_spec = out_spec + noise_amp * noise_spec
         out_data.append(out_spec)
     mch_data = np.array(out_data)
     return mch_data
@@ -103,12 +98,12 @@ def apply_tf(data, fftLen, step, tf_config, src_index, noise_amp=0):
 
 def main():
     # argv check
-    if len(sys.argv) < 5:
+    if len(sys.argv) != 7:
         print(
             "Usage: sim_tf.py <in: tf.zip(HARK2 transfer function file)> <in: src.wav> <in:ch> <in:src theta> <in:volume> <out: dest.wav>",
             file=sys.stderr,
         )
-        quit()
+        raise SystemExit(2)
     #
     npr.seed(1234)
     tf_filename = sys.argv[1]
@@ -143,17 +138,20 @@ def main():
     print("# sample size : ", wav.shape)
     print("# sampling rate : ", fs)
     print("# sec : ", wav_data["duration"])
-    mono_wavdata = wav[0, :]
+    if not 0 <= target_ch < nch:
+        raise ValueError("requested channel does not exist")
+    mono_wavdata = wav[target_ch, :]
 
     ## apply TF
     fftLen = 512
     step = fftLen / 4
     mch_wavdata = apply_tf(mono_wavdata, fftLen, step, tf_config, src_index)
-    a = np.max(mch_wavdata)
-    mch_wavdata = mch_wavdata / a
+    a = np.max(np.abs(mch_wavdata), initial=0)
+    if a > 0:
+        mch_wavdata = mch_wavdata / a
     mch_wavdata = mch_wavdata * scale * src_volume
     ## save data
-    micarrayx.save_mch_wave(mch_wavdata, output_filename)
+    micarrayx.save_mch_wave(mch_wavdata, output_filename, framerate=fs)
 
 if __name__ == "__main__":
     main()

@@ -36,7 +36,7 @@ def main():
         "--direction",
         dest="direction",
         help="arrival direction of sound (degree)",
-        default=None,
+        default=0,
         type=float,
         metavar="DIRECTION",
     )
@@ -46,7 +46,7 @@ def main():
         "--channel",
         dest="channel",
         help="target channel of input sound (>=0)",
-        default=None,
+        default=0,
         type=int,
         metavar="CH",
     )
@@ -74,8 +74,8 @@ def main():
     (options, args) = parser.parse_args()
 
     # argv check
-    if len(args) < 2:
-        quit()
+    if len(args) != 2 or options.tf is None:
+        parser.error("--tf, input WAV, and output WAV are required")
     #
     npr.seed(1234)
     tf_filename = options.tf
@@ -83,7 +83,6 @@ def main():
     target_ch = options.channel
     src_theta = options.direction / 180.0 * math.pi
     src_index = nearest_direction_index(tf_config, src_theta)
-    src_volume = options.volume
     output_filename = args[1]
     if not src_index in tf_config["tf"]:
         print(
@@ -93,40 +92,16 @@ def main():
     mic_pos = read_hark_tf_param(tf_filename)
     print("# mic positions:", mic_pos)
     wav_filename = args[0]
-    wr = wave.open(wav_filename, "rb")
-
-    # print info
-    print("# channel num : ", wr.getnchannels())
-    print("# sample size : ", wr.getsampwidth())
-    print("# sampling rate : ", wr.getframerate())
-    print("# frame num : ", wr.getnframes())
-    print("# params : ", wr.getparams())
-    print("# sec : ", float(wr.getnframes()) / wr.getframerate())
-
-    # reading data
-    data = wr.readframes(wr.getnframes())
-    nch = wr.getnchannels()
-    wavdata = np.frombuffer(data, dtype="int16")
-    fs = wr.getframerate()
-    mono_wavdata = wavdata[target_ch::nch]
-    wr.close()
-
-    data = mono_wavdata
-
+    wav_data = micarrayx.read_mch_wave(wav_filename)
+    if not 0 <= target_ch < wav_data["nchannels"]:
+        parser.error("requested channel does not exist")
+    data = wav_data["wav"][target_ch].astype(float)
     fftLen = 512
-    step = fftLen / 4
+    step = fftLen // 4
     # apply transfer function
-    mch_wavdata = apply_tf(data, fftLen, step, tf_config, src_index, noise_amp=1)
-    mch_wavdata = mch_wavdata * src_volume
-    # save data
-    out_wavdata = mch_wavdata.copy(order="C")
-    print("# save data:", out_wavdata.shape)
-    ww = wave.Wave_write(output_filename)
-    ww.setparams(wr.getparams())
-    ww.setnchannels(out_wavdata.shape[1])
-    ww.setnframes(out_wavdata.shape[0])
-    ww.writeframes(array.array("h", out_wavdata.astype("int16").ravel()).tostring())
-    ww.close()
+    mch_wavdata = apply_tf(data, fftLen, step, tf_config, src_index, noise_amp=options.noise)
+    micarrayx.save_mch_wave(mch_wavdata * options.volume, output_filename,
+                           params=wav_data["params"])
 
 if __name__ == "__main__":
     main()

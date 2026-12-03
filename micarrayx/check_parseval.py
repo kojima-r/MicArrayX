@@ -1,9 +1,7 @@
 # -*- coding: utf-8 -*-
 """パーセバルの等式をチェックするためのスクリプト（デバッグ用）
 """
-from scipy import ceil, complex64, float64, hamming, zeros
-from scipy.fftpack import fft  # , ifft
-from scipy import ifft  # こっちじゃないとエラー出るときあった気がする
+from numpy import float64, hamming
 from scipy.io.wavfile import read
 import wave
 import array

@@ -3,7 +3,8 @@
 """
 import sys
 import numpy as np
-from scipy import hamming, interpolate
+from numpy import hamming
+from scipy import interpolate
 import json
 import argparse
 
@@ -106,6 +107,37 @@ def detect_peak(vec):
         c = len(el[0]) // 2
         peaks.append(el[0][c])
     return peaks
+
+
+def track_peaks(peak_tl, n_dir, max_distance=6):
+    """Assign stable IDs using one-to-one nearest matches on a circular grid."""
+    tracking = [[[i, peak, None, None] for i, peak in enumerate(frame)]
+                for frame in peak_tl]
+    next_id = 0
+    for t, events in enumerate(tracking):
+        for event in events:
+            if event[3] is None:
+                event[3] = next_id
+                next_id += 1
+        if t + 1 == len(tracking):
+            continue
+        candidates = []
+        for i, event in enumerate(events):
+            for j, following in enumerate(tracking[t + 1]):
+                difference = abs(event[1] - following[1])
+                distance = min(difference, n_dir - difference)
+                if distance < max_distance:
+                    candidates.append((distance, i, j))
+        used_current, used_next = set(), set()
+        for distance, i, j in sorted(candidates):
+            if i in used_current or j in used_next:
+                continue
+            following = tracking[t + 1][j]
+            events[i][2] = (j, following[1], distance)
+            following[3] = events[i][3]
+            used_current.add(i)
+            used_next.add(j)
+    return tracking
 
 
 def main():
@@ -240,7 +272,7 @@ def main():
         "--thresh",
         metavar="F",
         type=float,
-        default=None,
+        default=0.0,
         help="threshold of MUSIC power spectrogram",
     )
     parser.add_argument(
@@ -351,49 +383,7 @@ def main():
     # tracking
     n_dir = m_power.shape[1]
 
-    def diff_peak(a, b):
-        d = abs(a - b)
-        if d < n_dir / 2:
-            return d
-        else:
-            return n_dir - d
-
-    if len(peak_tl) == 1:
-        print("[ERROR] too short", file=sys.stderr)
-    # detect next frame
-    tracking_peaks = [[] for t in range(len(peak_tl))]
-    for t in range(len(peak_tl) - 1):
-        p1s = peak_tl[t]
-        p2s = peak_tl[t + 1]
-        # search combination of peaks
-        for i1, p1 in enumerate(p1s):
-            nearest_p2 = None
-            for i2, p2 in enumerate(p2s):
-                if nearest_p2 == None or diff_peak(p1, p2) < nearest_p2[1]:
-                    if diff_peak(p1, p2) < 6:
-                        nearest_p2 = (i2, p2, abs(p1 - p2))
-            tracking_peaks[t].append([i1, p1, nearest_p2, None])
-    # for last event
-    ps = peak_tl[len(peak_tl) - 1]
-    for i1, p1 in enumerate(ps):
-        tracking_peaks[len(peak_tl) - 1].append([i1, p1, None, None])
-    # make id
-    print("# detected peaks and IDs")
-    id_cnt = 0
-    for t in range(len(peak_tl) - 1):
-        evts = tracking_peaks[t]
-        evts2 = tracking_peaks[t + 1]
-        for evt in evts:
-            p2 = evt[2]
-            # index,dir,next,count
-            if evt[3] == None:
-                evt[3] = id_cnt
-                id_cnt += 1
-            print(">>", evt)
-            if p2 is not None:
-                i2 = p2[0]
-                # index,dir,diff
-                evts2[i2][3] = evt[3]
+    tracking_peaks = track_peaks(peak_tl, n_dir)
     # count id
     id_counter = {}
     for t in range(len(peak_tl)):
@@ -414,13 +404,12 @@ def main():
         objs = []
         for evt in evts:
             if evt[3] is not None and id_counter[evt[3]] >= event_min_size:
-                poss = tf_config["positions"]
-                pos = poss[evt[1]]
+                pos = list(tf_config["tf"].values())[evt[1]]["position"]
                 eid = evt[3]
                 if not eid in reset_id_counter:
                     reset_id_counter[eid] = len(reset_id_counter)
                 new_eid = reset_id_counter[eid]
-                obj = {"id": new_eid, "x": [pos[1], pos[2], pos[3]], "power": 1}
+                obj = {"id": new_eid, "x": list(pos), "power": 1}
                 objs.append(obj)
         tl_objs.append(objs)
 

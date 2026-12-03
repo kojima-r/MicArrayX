@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """ command: micarrayx-add-noise
 """
-from scipy import ceil, complex64, float64, hamming, zeros
 import wave
 import array
 from matplotlib import pylab as pl
@@ -15,7 +14,7 @@ import micarrayx
 from hark_tf.read_mat import read_hark_tf
 from hark_tf.read_param import read_hark_tf_param
 from micarrayx.simulator.sim_tf import apply_tf
-from micarrayx.tool.make_noise import make_white_noise_freq, make_white_noise
+from micarrayx.tool.make_noise import make_white_noise_freq, make_white_noise, noise_frame_count
 from micarrayx import nearest_direction_index
 
 from optparse import OptionParser
@@ -71,32 +70,33 @@ def main():
     (options, args) = parser.parse_args()
 
     # argv check
-    if len(args) < 1:
-        parser.print_help()
-        quit()
+    if len(args) != 2:
+        parser.error("input and output WAV files are required")
+    if options.noise_ratio < 0:
+        parser.error("noise_ratio must be nonnegative")
     #
     npr.seed(1234)
     input_filename = args[0]
     output_filename = args[1]
     # save data
     fftLen = 512
-    step = fftLen / 4
+    step = fftLen // 4
     
     print("... reading", input_filename)
     wav_data = micarrayx.read_mch_wave(input_filename)
     nsamples = wav_data["nframes"]
     nch = wav_data["nchannels"]
-    wav = wav_data["wav"]
-    if options.amp:
-        amp = np.max(np.abs(wav))
+    wav = wav_data["wav"].astype(float)
+    if options.amp is not None:
+        amp = np.max(np.abs(wav), initial=0)
         print("[INFO] max amplitude:", amp)
-        g = 32767.0 / amp * options.amp
+        g = 32767.0 / amp * options.amp if amp > 0 else 0
         print("[INFO] gain:", g)
         src_wav = wav * g
     else:
         src_wav = wav
     #
-    length = ((nsamples - (fftLen - step)) - 1) / step + 1
+    length = noise_frame_count(nsamples, fftLen, step)
     
     print("#channels:", nch)
     print("#frames:", length)
@@ -107,7 +107,7 @@ def main():
     print("[INFO] max noise amplitude:", amp)
     g = 32767.0 / amp
     print("[INFO] gain:", g)
-    noise_wav = noise_wav * g
+    noise_wav = noise_wav[:, :nsamples] * g
 
     print("... mixing")
     l=min([noise_wav.shape[1],src_wav.shape[1]])

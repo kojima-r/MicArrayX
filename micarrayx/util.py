@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
-from scipy import ceil, complex64, float64, hamming, zeros
-from scipy.fftpack import fft  # , ifft
-from scipy import ifft  # こっちじゃないとエラー出るときあった気がする
-from scipy.io.wavfile import read
+from scipy.fft import fft, ifft
+import os
 import wave
 import array
 import sys
@@ -11,13 +9,22 @@ import numpy.random as npr
 import math
 
 
+def _window_and_step(win, step):
+    win = np.asarray(win, dtype=float)
+    if win.ndim != 1 or not len(win):
+        raise ValueError("win must be a nonempty one-dimensional window")
+    if not np.isfinite(step) or int(step) != step or not 0 < step <= len(win):
+        raise ValueError("step must be an integer between 1 and the window length")
+    return win, int(step)
+
+
 def stft(x, win, step):
     """ STFT (Short Term Fourie Transform)
 
     一次元短時間フーリエ変換
     Args:
         x (ndarray): 入力信号(一次元信号)
-        win (int):   窓関数
+        win (ndarray): 窓関数
         step (int):  シフト幅
 
     Returns:
@@ -28,18 +35,7 @@ def stft(x, win, step):
 
     """
 
-    l = len(x)  # 入力信号の長さ
-    N = len(win)  # 窓幅、つまり切り出す幅
-    M = int(ceil(float(l - N + step) / step))  # スペクトログラムの時間フレーム数
-
-    new_x = zeros(int(N + ((M - 1) * step)), dtype=float64)
-    new_x[:l] = x  # 信号をいい感じの長さにする
-
-    X = zeros([M, N], dtype=complex64)  # スペクトログラムの初期化(複素数型)
-    for m in range(M):
-        start = int(step * m)
-        X[m, :] = fft(new_x[start : start + N] * win)
-    return X
+    return fft(apply_window(x, win, step), axis=-1)
 
 
 def istft(X, win, step):
@@ -49,7 +45,7 @@ def istft(X, win, step):
 
     Args:
         X (ndarray): 入力信号(M x N　行列)
-        win (int):   窓関数
+        win (ndarray): 窓関数
         step (int):  シフト幅
 
     Returns:
@@ -59,19 +55,24 @@ def istft(X, win, step):
     """
 
 
+    win, step = _window_and_step(win, step)
+    X = np.asarray(X)
+    if X.ndim != 2 or X.shape[1] != len(win):
+        raise ValueError("FFT length and window length are different")
     M, N = X.shape
-    assert len(win) == N, "FFT length and window length are different."
+    if M == 0:
+        return np.empty(0, dtype=float)
 
     l = int((M - 1) * step + N)
-    x = zeros(l, dtype=float64)
-    wsum = zeros(l, dtype=float64)
+    x = np.zeros(l, dtype=float)
+    wsum = np.zeros(l, dtype=float)
     for m in range(M):
         start = int(step * m)
         ### 滑らかな接続
         x[start : start + N] = x[start : start + N] + ifft(X[m, :]).real * win
-        wsum[start : start + N] += win
+        # Both analysis and synthesis apply the window, so divide by win**2.
+        wsum[start : start + N] += win ** 2
     pos = wsum != 0
-    x_pre = x.copy()
     ### 窓分のスケール合わせ
     x[pos] /= wsum[pos]
     return x
@@ -84,7 +85,7 @@ def apply_window(x, win, step):
 
     Args:
         x (ndarray): 入力信号(一次元信号)
-        win (int):   窓関数
+        win (ndarray): 窓関数
         step (int):  シフト幅
 
     Returns:
@@ -96,15 +97,20 @@ def apply_window(x, win, step):
     """
 
 
+    win, step = _window_and_step(win, step)
+    x = np.asarray(x)
+    if x.ndim != 1:
+        raise ValueError("x must be one-dimensional")
     l = len(x)
     N = len(win)
-    M = int(ceil(float(l - N + step) / step))
-    step=int(step)
+    if l == 0:
+        return np.empty((0, N), dtype=float)
+    M = max(1, 1 + int(np.ceil((l - N) / step)))
 
-    new_x = zeros(N + ((M - 1) * step), dtype=float64)
+    new_x = np.zeros(N + ((M - 1) * step), dtype=float)
     new_x[:l] = x  # zero padding
 
-    X = zeros([M, N], dtype=float64)
+    X = np.zeros([M, N], dtype=float)
     for m in range(M):
         start = step * m
         X[m, :] = new_x[start : start + N] * win
@@ -129,24 +135,26 @@ def read_mch_wave(filename):
     """
 
 
-    wr = wave.open(filename, "rb")
-    # reading data
-    data = wr.readframes(wr.getnframes())
-    nch = wr.getnchannels()
-    wavdata = np.frombuffer(data, dtype="int16")
-    fs = wr.getframerate()
-    wr.close()
-    data = {}
-    data["nchannels"] = wr.getnchannels()
-    data["sample_width"] = wr.getsampwidth()
-    data["framerate"] = wr.getframerate()
-    data["nframes"] = wr.getnframes()
-    data["params"] = wr.getparams()
-    data["duration"] = float(wr.getnframes()) / wr.getframerate()
-    mch_wav = []
-    for ch in range(nch):
-        mch_wav.append(wavdata[ch::nch])
-    data["wav"] = np.array(mch_wav)
+    with wave.open(os.fspath(filename), "rb") as wr:
+        raw = wr.readframes(wr.getnframes())
+        params = wr.getparams()
+    width = params.sampwidth
+    if width == 1:
+        wavdata = np.frombuffer(raw, dtype=np.uint8).astype(np.int16) - 128
+    elif width in (2, 4):
+        wavdata = np.frombuffer(raw, dtype=f"<i{width}")
+    elif width == 3:
+        packed = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 3).astype(np.int32)
+        wavdata = packed[:, 0] | (packed[:, 1] << 8) | (packed[:, 2] << 16)
+        wavdata = (wavdata ^ 0x800000) - 0x800000  # Sign extend 24-bit PCM.
+    else:
+        raise ValueError("unsupported PCM sample width")
+    data = {
+        "nchannels": params.nchannels, "sample_width": width,
+        "framerate": params.framerate, "nframes": params.nframes,
+        "params": params, "duration": params.nframes / params.framerate,
+        "wav": wavdata.reshape(-1, params.nchannels).T.copy(),
+    }
     return data
 
 
@@ -165,40 +173,50 @@ def save_mch_wave(
     """
 
 
-    a_wavdata = mix_wavdata.transpose()
-    out_wavdata = a_wavdata.copy(order="C")
-    print("# save data:", output_filename, out_wavdata.shape)
-    ww = wave.Wave_write(output_filename)
-    if params != None:
-        ww.setparams(params)
+    data = np.asarray(mix_wavdata)
+    if data.ndim == 1:
+        data = data[None, :]
+    if data.ndim != 2 or data.shape[0] == 0 or not np.isfinite(data).all():
+        raise ValueError("wave data must be a finite channel-by-sample array")
+    if params is not None:
+        sample_width, framerate = params[1:3]
+    if sample_width not in (1, 2, 3, 4):
+        raise ValueError("sample_width must be 1, 2, 3, or 4")
+    limit = 2 ** (8 * sample_width - 1)
+    samples = np.clip(data.T.ravel(), -limit, limit - 1).astype(np.int64)
+    if sample_width == 1:
+        raw = (samples + 128).astype(np.uint8).tobytes()
+    elif sample_width == 3:
+        raw = ((samples[:, None] >> np.array([0, 8, 16])) & 255).astype(np.uint8).tobytes()
     else:
-        if framerate != None:
-            ww.setframerate(framerate)
-        if sample_width != None:
-            ww.setsampwidth(sample_width)
-    if len(out_wavdata.shape) <= 1:
-        ww.setnchannels(1)
-    else:
-        ww.setnchannels(out_wavdata.shape[1])
-    ww.setnframes(out_wavdata.shape[0])
-    ww.writeframes(array.array("h", out_wavdata.astype("int16").ravel()).tobytes())
-    ww.close()
+        raw = samples.astype(f"<i{sample_width}").tobytes()
+    with wave.open(os.fspath(output_filename), "wb") as ww:
+        ww.setnchannels(data.shape[0])
+        ww.setsampwidth(sample_width)
+        ww.setframerate(framerate)
+        ww.writeframes(raw)
 
 
-def make_full_spectrogram(spec):
+def make_full_spectrogram(spec, fft_len=None):
     """ stft_mch で変換した結果の半分の周波数パワーから全体の周波数パワーを再構成
 
     Args:
         spec : 周波数スペクトログラム: nch x freqency_bin
+        fft_len (int): 元のFFT長。省略時は偶数長とみなす。
 
     Return:
         周波数スペクトログラム: nch x (freqency_bin x 2)
 
     """
 
-    spec_c = np.conjugate(spec[:, :0:-1])
-    out_spec = np.c_[spec, spec_c[:, 1:]]
-    return out_spec
+    spec = np.asarray(spec)
+    if fft_len is None:
+        fft_len = 2 * (spec.shape[-1] - 1)
+    if spec.shape[-1] != fft_len // 2 + 1:
+        raise ValueError("spectrum does not match fft_len")
+    # Odd FFTs have no Nyquist bin; include the final positive-frequency bin.
+    stop = -2 if fft_len % 2 == 0 else -1
+    return np.concatenate([spec, spec[..., stop:0:-1].conj()], axis=-1)
 
 
 def stft_mch(data, win, step):
@@ -207,7 +225,7 @@ def stft_mch(data, win, step):
     一次元短時間フーリエ変換
     Args:
         x (ndarray): 多チャンネル入力信号(Cチャンネルx サンプル数)
-        win (int):   窓関数
+        win (ndarray): 窓関数
         step (int):  シフト幅
 
     Returns:
@@ -239,7 +257,7 @@ def istft_mch(data, win, step):
 
     Args:
         X (ndarray): 入力信号(C x M x N//2+1　行列)
-        win (int):   窓関数
+        win (ndarray): 窓関数
         step (int):  シフト幅
 
     Returns:
@@ -254,7 +272,7 @@ def istft_mch(data, win, step):
     ### STFT
     for m in range(data.shape[0]):
         spec = data[m, :, :]
-        full_spec = make_full_spectrogram(spec)
+        full_spec = make_full_spectrogram(spec, fftLen)
         resyn_wav = istft(full_spec, win, step)
         out_wav.append(resyn_wav)
     mch_wav = np.stack(out_wav, axis=0)
@@ -268,15 +286,10 @@ def diff_direction(theta1, theta2):
         theta2 (float): theta2
 
     Returns:
-        ndarray: theta1-theta2の角度の差分(-pi < dtheta < pi)
+        float: 最短の角度差（0 <= dtheta <= pi）
 
     """
-    dtheta = abs(theta1 - theta2)
-    if dtheta > 2 * math.pi:
-        dtheta -= 2 * math.pi
-    if dtheta > math.pi:
-        dtheta = 2 * math.pi - dtheta
-    return dtheta
+    return abs((theta1 - theta2 + math.pi) % (2 * math.pi) - math.pi)
 
 
 def nearest_direction_index(tf_config, theta):
@@ -290,7 +303,7 @@ def nearest_direction_index(tf_config, theta):
         int: 伝達関数インデックス（このインデクスを使ってインデクスを取得できる）
 
     """
-    nearest_theta = math.pi
+    nearest_theta = math.inf
     nearest_index = None
     for key_index, value in list(tf_config["tf"].items()):
         pos = value["position"]
@@ -318,7 +331,7 @@ def nearest_position_index(tf_config, target_pos):
     nearest_d = None
     for key_index, value in list(tf_config["tf"].items()):
         pos = value["position"]
-        d = np.sum((pos - target_pos) ** 2)
+        d = np.sum((np.asarray(pos) - target_pos) ** 2)
         if nearest_d is None or d < nearest_d:
             nearest_d = d
             nearest_index = key_index

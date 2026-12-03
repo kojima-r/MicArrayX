@@ -29,7 +29,7 @@ def main():
         dest="volume",
         help="volumes of input sound (0<=v<=1)",
         default=1.0,
-        type=str,
+        type=float,
         metavar="VOL",
     )
 
@@ -47,17 +47,17 @@ def main():
     wav_filename = args[0]
     print("... reading", wav_filename)
     wav_data = micarrayx.read_mch_wave(wav_filename)
-    wav = wav_data["wav"]
+    wav = wav_data["wav"].astype(float)
     fs = wav_data["framerate"]
     nch = wav_data["nchannels"]
-    amp = np.max(np.abs(wav))
+    amp = np.max(np.abs(wav), initial=0)
     print("[INFO] max amplitude:", amp)
-    g = 32767.0 / amp * src_volume
+    g = 32767.0 / amp * src_volume if amp > 0 else 0
     print("[INFO] gain:", g)
     wav = wav * g
     # save data
     if output_filename != None:
-        micarrayx.save_mch_wave(wav, output_filename)
+        micarrayx.save_mch_wave(wav, output_filename, framerate=fs)
 
 if __name__ == "__main__":
     main()
