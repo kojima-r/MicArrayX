@@ -1,0 +1,1362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+<meta name="generator" content="pdoc3 0.11.6">
+<title>micarrayx.online API documentation</title>
+<meta name="description" content="Streaming audio input, localization and filtering …">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/10up-sanitize.css/13.0.0/sanitize.min.css" integrity="sha512-y1dtMcuvtTMJc1yPgEqF0ZjQbhnc/bFhyvIyVNb9Zk5mIGtqVaAB1Ttl28su8AvFMOY0EwRbAe+HCLqj6W7/KA==" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/10up-sanitize.css/13.0.0/typography.min.css" integrity="sha512-Y1DYSb995BAfxobCkKepB1BqJJTPrOp3zPL74AWFugHHmmdcvO+C48WLrUOlhGMc0QG7AE3f7gmvvcrmX2fDoA==" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/default.min.css" crossorigin>
+<style>:root{--highlight-color:#fe9}.flex{display:flex !important}body{line-height:1.5em}#content{padding:20px}#sidebar{padding:1.5em;overflow:hidden}#sidebar > *:last-child{margin-bottom:2cm}.http-server-breadcrumbs{font-size:130%;margin:0 0 15px 0}#footer{font-size:.75em;padding:5px 30px;border-top:1px solid #ddd;text-align:right}#footer p{margin:0 0 0 1em;display:inline-block}#footer p:last-child{margin-right:30px}h1,h2,h3,h4,h5{font-weight:300}h1{font-size:2.5em;line-height:1.1em}h2{font-size:1.75em;margin:2em 0 .50em 0}h3{font-size:1.4em;margin:1.6em 0 .7em 0}h4{margin:0;font-size:105%}h1:target,h2:target,h3:target,h4:target,h5:target,h6:target{background:var(--highlight-color);padding:.2em 0}a{color:#058;text-decoration:none;transition:color .2s ease-in-out}a:visited{color:#503}a:hover{color:#b62}.title code{font-weight:bold}h2[id^="header-"]{margin-top:2em}.ident{color:#900;font-weight:bold}pre code{font-size:.8em;line-height:1.4em;padding:1em;display:block}code{background:#f3f3f3;font-family:"DejaVu Sans Mono",monospace;padding:1px 4px;overflow-wrap:break-word}h1 code{background:transparent}pre{border-top:1px solid #ccc;border-bottom:1px solid #ccc;margin:1em 0}#http-server-module-list{display:flex;flex-flow:column}#http-server-module-list div{display:flex}#http-server-module-list dt{min-width:10%}#http-server-module-list p{margin-top:0}.toc ul,#index{list-style-type:none;margin:0;padding:0}#index code{background:transparent}#index h3{border-bottom:1px solid #ddd}#index ul{padding:0}#index h4{margin-top:.6em;font-weight:bold}@media (min-width:200ex){#index .two-column{column-count:2}}@media (min-width:300ex){#index .two-column{column-count:3}}dl{margin-bottom:2em}dl dl:last-child{margin-bottom:4em}dd{margin:0 0 1em 3em}#header-classes + dl > dd{margin-bottom:3em}dd dd{margin-left:2em}dd p{margin:10px 0}.name{background:#eee;font-size:.85em;padding:5px 10px;display:inline-block;min-width:40%}.name:hover{background:#e0e0e0}dt:target .name{background:var(--highlight-color)}.name > span:first-child{white-space:nowrap}.name.class > span:nth-child(2){margin-left:.4em}.inherited{color:#999;border-left:5px solid #eee;padding-left:1em}.inheritance em{font-style:normal;font-weight:bold}.desc h2{font-weight:400;font-size:1.25em}.desc h3{font-size:1em}.desc dt code{background:inherit}.source > summary,.git-link-div{color:#666;text-align:right;font-weight:400;font-size:.8em;text-transform:uppercase}.source summary > *{white-space:nowrap;cursor:pointer}.git-link{color:inherit;margin-left:1em}.source pre{max-height:500px;overflow:auto;margin:0}.source pre code{font-size:12px;overflow:visible;min-width:max-content}.hlist{list-style:none}.hlist li{display:inline}.hlist li:after{content:',\2002'}.hlist li:last-child:after{content:none}.hlist .hlist{display:inline;padding-left:1em}img{max-width:100%}td{padding:0 .5em}.admonition{padding:.1em 1em;margin:1em 0}.admonition-title{font-weight:bold}.admonition.note,.admonition.info,.admonition.important{background:#aef}.admonition.todo,.admonition.versionadded,.admonition.tip,.admonition.hint{background:#dfd}.admonition.warning,.admonition.versionchanged,.admonition.deprecated{background:#fd4}.admonition.error,.admonition.danger,.admonition.caution{background:lightpink}</style>
+<style media="screen and (min-width: 700px)">@media screen and (min-width:700px){#sidebar{width:30%;height:100vh;overflow:auto;position:sticky;top:0}#content{width:70%;max-width:100ch;padding:3em 4em;border-left:1px solid #ddd}pre code{font-size:1em}.name{font-size:1em}main{display:flex;flex-direction:row-reverse;justify-content:flex-end}.toc ul ul,#index ul ul{padding-left:1em}.toc > ul > li{margin-top:.5em}}</style>
+<style media="print">@media print{#sidebar h1{page-break-before:always}.source{display:none}}@media print{*{background:transparent !important;color:#000 !important;box-shadow:none !important;text-shadow:none !important}a[href]:after{content:" (" attr(href) ")";font-size:90%}a[href][title]:after{content:none}abbr[title]:after{content:" (" attr(title) ")"}.ir a:after,a[href^="javascript:"]:after,a[href^="#"]:after{content:""}pre,blockquote{border:1px solid #999;page-break-inside:avoid}thead{display:table-header-group}tr,img{page-break-inside:avoid}img{max-width:100% !important}@page{margin:0.5cm}p,h2,h3{orphans:3;widows:3}h1,h2,h3,h4,h5,h6{page-break-after:avoid}}</style>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha512-D9gUyxqja7hBtkWpPWGt9wfbfaMGVt9gnyCvYa+jojwwPHLCzUm5i8rpk7vD7wNee9bA35eYIjobYPaQuKS1MQ==" crossorigin></script>
+<script>window.addEventListener('DOMContentLoaded', () => {
+hljs.configure({languages: ['bash', 'css', 'diff', 'graphql', 'ini', 'javascript', 'json', 'plaintext', 'python', 'python-repl', 'rust', 'shell', 'sql', 'typescript', 'xml', 'yaml']});
+hljs.highlightAll();
+/* Collapse source docstrings */
+setTimeout(() => {
+[...document.querySelectorAll('.hljs.language-python > .hljs-string')]
+.filter(el => el.innerHTML.length > 200 && ['"""', "'''"].includes(el.innerHTML.substring(0, 3)))
+.forEach(el => {
+let d = document.createElement('details');
+d.classList.add('hljs-string');
+d.innerHTML = '<summary>"""</summary>' + el.innerHTML.substring(3);
+el.replaceWith(d);
+});
+}, 100);
+})</script>
+</head>
+<body>
+<main>
+<article id="content">
+<header>
+<h1 class="title">Module <code>micarrayx.online</code></h1>
+</header>
+<section id="section-intro">
+<p>Streaming audio input, localization and filtering.</p>
+<p>PyAudio is optional and is imported only when opening an audio device.</p>
+</section>
+<section>
+<h2 class="section-title" id="header-submodules">Sub-modules</h2>
+<dl>
+<dt><code class="name"><a title="micarrayx.online.audio" href="audio.html">micarrayx.online.audio</a></code></dt>
+<dd>
+<div class="desc"><p>ALSA device selection, PCM conversion, and bounded PyAudio capture.</p></div>
+</dd>
+<dt><code class="name"><a title="micarrayx.online.enhancement" href="enhancement.html">micarrayx.online.enhancement</a></code></dt>
+<dd>
+<div class="desc"><p>Track localized directions and packetize their continuous GSC output …</p></div>
+</dd>
+<dt><code class="name"><a title="micarrayx.online.filter_gsc" href="filter_gsc.html">micarrayx.online.filter_gsc</a></code></dt>
+<dd>
+<div class="desc"><p>Capture an ALSA virtual microphone, run streaming GSC and write mono PCM WAV.</p></div>
+</dd>
+<dt><code class="name"><a title="micarrayx.online.gsc" href="gsc.html">micarrayx.online.gsc</a></code></dt>
+<dd>
+<div class="desc"><p>Streaming STFT, GSC update scheduling and weighted overlap-add synthesis.</p></div>
+</dd>
+<dt><code class="name"><a title="micarrayx.online.localize" href="localize.html">micarrayx.online.localize</a></code></dt>
+<dd>
+<div class="desc"><p>Command line entry point for multichannel ALSA online MUSIC localization.</p></div>
+</dd>
+<dt><code class="name"><a title="micarrayx.online.music" href="music.html">micarrayx.online.music</a></code></dt>
+<dd>
+<div class="desc"><p>Incremental STFT and MUSIC using the same spectrum calculation as offline MUSIC.</p></div>
+</dd>
+<dt><code class="name"><a title="micarrayx.online.server" href="server.html">micarrayx.online.server</a></code></dt>
+<dd>
+<div class="desc"><p>HTTP/SSE server for a shared ALSA microphone and incremental MUSIC processing …</p></div>
+</dd>
+<dt><code class="name"><a title="micarrayx.online.tracker" href="tracker.html">micarrayx.online.tracker</a></code></dt>
+<dd>
+<div class="desc"><p>Associate localization windows with persistent source identities.</p></div>
+</dd>
+<dt><code class="name"><a title="micarrayx.online.transcription" href="transcription.html">micarrayx.online.transcription</a></code></dt>
+<dd>
+<div class="desc"><p>Opt-in transcription of enhanced source streams using OpenAI Realtime …</p></div>
+</dd>
+</dl>
+</section>
+<section>
+</section>
+<section>
+<h2 class="section-title" id="header-functions">Functions</h2>
+<dl>
+<dt id="micarrayx.online.list_devices"><code class="name flex">
+<span>def <span class="ident">list_devices</span></span>(<span>)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def list_devices():
+    &#34;&#34;&#34;Return PortAudio devices, including their indices and host API names.&#34;&#34;&#34;
+    with audio_session() as pa:
+        return list(_device_infos(pa))</code></pre>
+</details>
+<div class="desc"><p>Return PortAudio devices, including their indices and host API names.</p></div>
+</dd>
+<dt id="micarrayx.online.play_wav"><code class="name flex">
+<span>def <span class="ident">play_wav</span></span>(<span>filename, device='micarrayx_playback', *, chunk_size=1024, loop=False)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def play_wav(filename, device=&#34;micarrayx_playback&#34;, *, chunk_size=1024, loop=False):
+    &#34;&#34;&#34;Send a PCM WAV to ALSA at its original rate, width, and channel order.
+
+    Blocking writes are paced by the audio device. With loop=True the same
+    stream remains open across repetitions. Ctrl-C closes all resources.
+    At EOF, a buffer of silence pushes the final audio through ALSA before
+    stopping; some PortAudio ALSA versions discard pending samples on stop.
+    Returns the WAV frame count, excluding this trailing silence.
+    &#34;&#34;&#34;
+    if not isinstance(chunk_size, int) or chunk_size &lt;= 0:
+        raise ValueError(&#34;chunk_size must be a positive integer&#34;)
+    with wave.open(os.fspath(filename), &#34;rb&#34;) as wav:
+        if wav.getcomptype() != &#34;NONE&#34; or wav.getsampwidth() not in (1, 2, 3, 4):
+            raise ValueError(&#34;Only uncompressed 8/16/24/32-bit PCM WAV files are supported&#34;)
+        if wav.getnframes() == 0:
+            raise ValueError(&#34;The WAV file contains no audio frames&#34;)
+        width, channels, rate = wav.getsampwidth(), wav.getnchannels(), wav.getframerate()
+        with audio_session() as pa:
+            index = resolve_device(pa, device, &#34;output&#34;)
+            stream = pa.open(format=pa.get_format_from_width(width, unsigned=True),
+                             channels=channels, rate=rate, output=True,
+                             output_device_index=index, frames_per_buffer=chunk_size)
+            frames = 0
+            try:
+                # Before the first write this is the empty device buffer&#39;s capacity.
+                # PortAudio 19.7&#39;s ALSA AlsaStop uses snd_pcm_drop even on normal
+                # stops, so stop_stream alone cannot deliver its remaining audio.
+                drain_frames = stream.get_write_available() + chunk_size
+                while True:
+                    data = wav.readframes(chunk_size)
+                    if not data:
+                        if not loop:
+                            break
+                        wav.rewind()
+                        continue
+                    if len(data) % (width * channels):
+                        raise ValueError(&#34;The WAV file ends with an incomplete PCM frame&#34;)
+                    # WAV is little endian; PortAudio expects native endian samples.
+                    if sys.byteorder == &#34;big&#34; and width &gt; 1:
+                        data = np.frombuffer(data, np.uint8).reshape(-1, width)[:, ::-1].tobytes()
+                    stream.write(data, exception_on_underflow=True)
+                    frames += len(data) // (width * channels)
+                silence_frame = bytes([128 if width == 1 else 0]) * width * channels
+                for start in range(0, drain_frames, chunk_size):
+                    count = min(chunk_size, drain_frames - start)
+                    stream.write(silence_frame * count, exception_on_underflow=True)
+            finally:
+                try:
+                    stream.stop_stream()
+                finally:
+                    stream.close()
+    return frames</code></pre>
+</details>
+<div class="desc"><p>Send a PCM WAV to ALSA at its original rate, width, and channel order.</p>
+<p>Blocking writes are paced by the audio device. With loop=True the same
+stream remains open across repetitions. Ctrl-C closes all resources.
+At EOF, a buffer of silence pushes the final audio through ALSA before
+stopping; some PortAudio ALSA versions discard pending samples on stop.
+Returns the WAV frame count, excluding this trailing silence.</p></div>
+</dd>
+</dl>
+</section>
+<section>
+<h2 class="section-title" id="header-classes">Classes</h2>
+<dl>
+<dt id="micarrayx.online.LocalizationResult"><code class="flex name class">
+<span>class <span class="ident">LocalizationResult</span></span>
+<span>(</span><span>sample_start: int,<br>sample_end: int,<br>sample_rate: int,<br>direction_ids: tuple,<br>power_db: numpy.ndarray,<br>sources: list)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">@dataclass
+class LocalizationResult:
+    &#34;&#34;&#34;One complete MUSIC window; sample_end is exclusive, relative to capture start.&#34;&#34;&#34;
+
+    sample_start: int
+    sample_end: int
+    sample_rate: int
+    direction_ids: tuple
+    power_db: np.ndarray
+    sources: list
+
+    def to_dict(self, *, include_spectrum=False):
+        &#34;&#34;&#34;Return a JSON-serializable detection record.&#34;&#34;&#34;
+        result = {
+            &#34;sample_start&#34;: self.sample_start,
+            &#34;sample_end&#34;: self.sample_end,
+            &#34;time_start&#34;: self.sample_start / self.sample_rate,
+            &#34;time_end&#34;: self.sample_end / self.sample_rate,
+            &#34;sample_rate&#34;: self.sample_rate,
+            &#34;sources&#34;: self.sources,
+        }
+        if include_spectrum:
+            result[&#34;direction_ids&#34;] = list(self.direction_ids)
+            result[&#34;power_db&#34;] = self.power_db.tolist()
+        return result</code></pre>
+</details>
+<div class="desc"><p>One complete MUSIC window; sample_end is exclusive, relative to capture start.</p></div>
+<h3>Subclasses</h3>
+<ul class="hlist">
+<li><a title="micarrayx.online.tracker.TrackerResult" href="tracker.html#micarrayx.online.tracker.TrackerResult">TrackerResult</a></li>
+</ul>
+<h3>Instance variables</h3>
+<dl>
+<dt id="micarrayx.online.LocalizationResult.direction_ids"><code class="name">var <span class="ident">direction_ids</span> : tuple</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.LocalizationResult.power_db"><code class="name">var <span class="ident">power_db</span> : numpy.ndarray</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.LocalizationResult.sample_end"><code class="name">var <span class="ident">sample_end</span> : int</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.LocalizationResult.sample_rate"><code class="name">var <span class="ident">sample_rate</span> : int</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.LocalizationResult.sample_start"><code class="name">var <span class="ident">sample_start</span> : int</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.LocalizationResult.sources"><code class="name">var <span class="ident">sources</span> : list</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+</dl>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.LocalizationResult.to_dict"><code class="name flex">
+<span>def <span class="ident">to_dict</span></span>(<span>self, *, include_spectrum=False)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def to_dict(self, *, include_spectrum=False):
+    &#34;&#34;&#34;Return a JSON-serializable detection record.&#34;&#34;&#34;
+    result = {
+        &#34;sample_start&#34;: self.sample_start,
+        &#34;sample_end&#34;: self.sample_end,
+        &#34;time_start&#34;: self.sample_start / self.sample_rate,
+        &#34;time_end&#34;: self.sample_end / self.sample_rate,
+        &#34;sample_rate&#34;: self.sample_rate,
+        &#34;sources&#34;: self.sources,
+    }
+    if include_spectrum:
+        result[&#34;direction_ids&#34;] = list(self.direction_ids)
+        result[&#34;power_db&#34;] = self.power_db.tolist()
+    return result</code></pre>
+</details>
+<div class="desc"><p>Return a JSON-serializable detection record.</p></div>
+</dd>
+</dl>
+</dd>
+<dt id="micarrayx.online.OnlineGSC"><code class="flex name class">
+<span>class <span class="ident">OnlineGSC</span></span>
+<span>(</span><span>tf_config,<br>*,<br>theta=0.0,<br>direction_id=None,<br>mode='ds',<br>sample_rate=None,<br>fft_len=None,<br>stft_step=128,<br>filter_win_size=50,<br>filter_step=10)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class OnlineGSC:
+    &#34;&#34;&#34;Turn consecutive (channel, sample) blocks into mono GSC audio.
+
+    GSC equations and coefficients belong to filter.gsc.GSCFilter. This adapter
+    retains overlapping samples, schedules fit() on past/current STFT windows,
+    and reconstructs audio continuously. flush() pads the final analysis window
+    and returns the remaining output, trimmed to the exact input sample count.
+    Before the first full training window, the fixed DS beam is used.
+    &#34;&#34;&#34;
+
+    def __init__(self, tf_config, *, theta=0.0, direction_id=None, mode=&#34;ds&#34;, sample_rate=None,
+                 fft_len=None, stft_step=128, filter_win_size=50, filter_step=10):
+        self.filter = GSCFilter(tf_config, theta=theta, direction_id=direction_id,
+                                mode=mode, mv_fallback=True)
+        self.channels = self.filter.channels
+        archive_rate, archive_fft = tf_config.get(&#34;samplingRate&#34;), tf_config.get(&#34;nfft&#34;)
+        if sample_rate is None:
+            if archive_rate is None:
+                raise ValueError(&#34;sample_rate is required when samplingRate is missing&#34;)
+            sample_rate = int(archive_rate)
+        if fft_len is None:
+            fft_len = int(archive_fft) if archive_fft is not None else 2 * (self.filter.n_frequency_bins - 1)
+        for name, value in ((&#34;sample_rate&#34;, sample_rate), (&#34;fft_len&#34;, fft_len),
+                            (&#34;stft_step&#34;, stft_step), (&#34;filter_win_size&#34;, filter_win_size),
+                            (&#34;filter_step&#34;, filter_step)):
+            if not isinstance(value, (int, np.integer)) or value &lt;= 0:
+                raise ValueError(f&#34;{name} must be a positive integer&#34;)
+        if filter_win_size &lt; 2:
+            raise ValueError(&#34;filter_win_size must be at least 2&#34;)
+        if stft_step &gt; fft_len:
+            raise ValueError(&#34;stft_step must not exceed fft_len&#34;)
+        if archive_rate is not None and int(archive_rate) != sample_rate:
+            raise ValueError(&#34;sample_rate must match the transfer function samplingRate&#34;)
+        if archive_fft is not None and int(archive_fft) != fft_len:
+            raise ValueError(&#34;fft_len must match the transfer function nfft&#34;)
+        if fft_len // 2 + 1 != self.filter.n_frequency_bins:
+            raise ValueError(&#34;fft_len must match the transfer-function frequency bins&#34;)
+        self.sample_rate, self.fft_len, self.stft_step = int(sample_rate), int(fft_len), int(stft_step)
+        self.filter_win_size, self.filter_step = int(filter_win_size), int(filter_step)
+        self.latency_samples = self.fft_len - self.stft_step
+        self._window = np.hamming(self.fft_len)
+        self.reset()
+
+    def reset(self):
+        &#34;&#34;&#34;Discard stream state and learned coefficients.&#34;&#34;&#34;
+        self.filter.reset()
+        self._samples = np.empty((self.channels, 0), float)
+        self._spectra = deque(maxlen=self.filter_win_size)
+        self._ola = np.zeros(self.fft_len)
+        self._weight = np.zeros(self.fft_len)
+        self.input_samples = self.output_samples = self.frame_count = self.updates = 0
+        self._flushed = False
+
+    def retarget(self, direction_id):
+        &#34;&#34;&#34;Follow a tracked source without resetting STFT, history or output.
+
+        For an unchanged direction the learned filter remains untouched. A new
+        steering vector is fitted from the same retained raw spectra, while
+        overlap-add, sample counters and the processor identity are preserved.
+        &#34;&#34;&#34;
+        if self._flushed:
+            raise RuntimeError(&#34;Call reset() before retargeting a finished stream&#34;)
+        if direction_id == self.filter.src_index:
+            return
+        trained = len(self._spectra) == self.filter_win_size
+        spec = np.stack(self._spectra, axis=1) if trained else None
+        self.filter.retarget(direction_id, training_spec=spec)
+        if trained:
+            self.updates += 1
+
+    def _frame(self, samples):
+        spectrum = np.fft.rfft(samples * self._window, axis=1)
+        self._spectra.append(spectrum)
+        self.frame_count += 1
+        if (self.frame_count &gt;= self.filter_win_size
+                and (self.frame_count - self.filter_win_size) % self.filter_step == 0):
+            self.filter.fit(np.stack(self._spectra, axis=1))
+            self.updates += 1
+        filtered = self.filter.apply(spectrum[:, None, :])[0, 0]
+        self._ola += np.fft.irfft(filtered, n=self.fft_len) * self._window
+        self._weight += self._window ** 2
+        output = self._normalize(self._ola[:self.stft_step], self._weight[:self.stft_step])
+        self._ola[:-self.stft_step] = self._ola[self.stft_step:].copy()
+        self._weight[:-self.stft_step] = self._weight[self.stft_step:].copy()
+        self._ola[-self.stft_step:] = 0
+        self._weight[-self.stft_step:] = 0
+        return output
+
+    @staticmethod
+    def _normalize(signal, weights):
+        return np.divide(signal, weights, out=np.zeros_like(signal), where=weights &gt; 0)
+
+    def process(self, samples):
+        &#34;&#34;&#34;Consume normalized real audio and return (1, emitted_sample_count).&#34;&#34;&#34;
+        if self._flushed:
+            raise RuntimeError(&#34;Call reset() before processing a new stream after flush()&#34;)
+        samples = np.asarray(samples)
+        if samples.ndim != 2 or samples.shape[0] != self.channels:
+            raise ValueError(f&#34;samples must have shape ({self.channels}, sample_count)&#34;)
+        if not np.issubdtype(samples.dtype, np.number) or np.iscomplexobj(samples) or not np.isfinite(samples).all():
+            raise ValueError(&#34;samples must contain finite real numeric audio&#34;)
+        self.input_samples += samples.shape[1]
+        self._samples = np.concatenate((self._samples, samples), axis=1)
+        output = []
+        offset = 0
+        while offset + self.fft_len &lt;= self._samples.shape[1]:
+            output.append(self._frame(self._samples[:, offset:offset + self.fft_len]))
+            offset += self.stft_step
+        self._samples = self._samples[:, offset:].copy()
+        result = np.concatenate(output)[None, :] if output else np.empty((1, 0))
+        self.output_samples += result.shape[1]
+        return result
+
+    def flush(self):
+        &#34;&#34;&#34;Finish once, including the overlap tail, without adding duration.&#34;&#34;&#34;
+        if self._flushed:
+            return np.empty((1, 0))
+        output = []
+        last_end = (self.frame_count - 1) * self.stft_step + self.fft_len
+        if self.input_samples and (self.frame_count == 0 or last_end &lt; self.input_samples):
+            padded = np.zeros((self.channels, self.fft_len))
+            padded[:, :self._samples.shape[1]] = self._samples
+            frame = self._frame(padded)
+            count = min(len(frame), self.input_samples - self.output_samples)
+            output.append(frame[:count])
+            self.output_samples += count
+        remaining = self.input_samples - self.output_samples
+        if remaining:
+            output.append(self._normalize(self._ola[:remaining], self._weight[:remaining]))
+            self.output_samples += remaining
+        self._samples = np.empty((self.channels, 0))
+        self._flushed = True
+        return np.concatenate(output)[None, :] if output else np.empty((1, 0))</code></pre>
+</details>
+<div class="desc"><p>Turn consecutive (channel, sample) blocks into mono GSC audio.</p>
+<p>GSC equations and coefficients belong to filter.gsc.GSCFilter. This adapter
+retains overlapping samples, schedules fit() on past/current STFT windows,
+and reconstructs audio continuously. flush() pads the final analysis window
+and returns the remaining output, trimmed to the exact input sample count.
+Before the first full training window, the fixed DS beam is used.</p></div>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.OnlineGSC.flush"><code class="name flex">
+<span>def <span class="ident">flush</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def flush(self):
+    &#34;&#34;&#34;Finish once, including the overlap tail, without adding duration.&#34;&#34;&#34;
+    if self._flushed:
+        return np.empty((1, 0))
+    output = []
+    last_end = (self.frame_count - 1) * self.stft_step + self.fft_len
+    if self.input_samples and (self.frame_count == 0 or last_end &lt; self.input_samples):
+        padded = np.zeros((self.channels, self.fft_len))
+        padded[:, :self._samples.shape[1]] = self._samples
+        frame = self._frame(padded)
+        count = min(len(frame), self.input_samples - self.output_samples)
+        output.append(frame[:count])
+        self.output_samples += count
+    remaining = self.input_samples - self.output_samples
+    if remaining:
+        output.append(self._normalize(self._ola[:remaining], self._weight[:remaining]))
+        self.output_samples += remaining
+    self._samples = np.empty((self.channels, 0))
+    self._flushed = True
+    return np.concatenate(output)[None, :] if output else np.empty((1, 0))</code></pre>
+</details>
+<div class="desc"><p>Finish once, including the overlap tail, without adding duration.</p></div>
+</dd>
+<dt id="micarrayx.online.OnlineGSC.process"><code class="name flex">
+<span>def <span class="ident">process</span></span>(<span>self, samples)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def process(self, samples):
+    &#34;&#34;&#34;Consume normalized real audio and return (1, emitted_sample_count).&#34;&#34;&#34;
+    if self._flushed:
+        raise RuntimeError(&#34;Call reset() before processing a new stream after flush()&#34;)
+    samples = np.asarray(samples)
+    if samples.ndim != 2 or samples.shape[0] != self.channels:
+        raise ValueError(f&#34;samples must have shape ({self.channels}, sample_count)&#34;)
+    if not np.issubdtype(samples.dtype, np.number) or np.iscomplexobj(samples) or not np.isfinite(samples).all():
+        raise ValueError(&#34;samples must contain finite real numeric audio&#34;)
+    self.input_samples += samples.shape[1]
+    self._samples = np.concatenate((self._samples, samples), axis=1)
+    output = []
+    offset = 0
+    while offset + self.fft_len &lt;= self._samples.shape[1]:
+        output.append(self._frame(self._samples[:, offset:offset + self.fft_len]))
+        offset += self.stft_step
+    self._samples = self._samples[:, offset:].copy()
+    result = np.concatenate(output)[None, :] if output else np.empty((1, 0))
+    self.output_samples += result.shape[1]
+    return result</code></pre>
+</details>
+<div class="desc"><p>Consume normalized real audio and return (1, emitted_sample_count).</p></div>
+</dd>
+<dt id="micarrayx.online.OnlineGSC.reset"><code class="name flex">
+<span>def <span class="ident">reset</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def reset(self):
+    &#34;&#34;&#34;Discard stream state and learned coefficients.&#34;&#34;&#34;
+    self.filter.reset()
+    self._samples = np.empty((self.channels, 0), float)
+    self._spectra = deque(maxlen=self.filter_win_size)
+    self._ola = np.zeros(self.fft_len)
+    self._weight = np.zeros(self.fft_len)
+    self.input_samples = self.output_samples = self.frame_count = self.updates = 0
+    self._flushed = False</code></pre>
+</details>
+<div class="desc"><p>Discard stream state and learned coefficients.</p></div>
+</dd>
+<dt id="micarrayx.online.OnlineGSC.retarget"><code class="name flex">
+<span>def <span class="ident">retarget</span></span>(<span>self, direction_id)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def retarget(self, direction_id):
+    &#34;&#34;&#34;Follow a tracked source without resetting STFT, history or output.
+
+    For an unchanged direction the learned filter remains untouched. A new
+    steering vector is fitted from the same retained raw spectra, while
+    overlap-add, sample counters and the processor identity are preserved.
+    &#34;&#34;&#34;
+    if self._flushed:
+        raise RuntimeError(&#34;Call reset() before retargeting a finished stream&#34;)
+    if direction_id == self.filter.src_index:
+        return
+    trained = len(self._spectra) == self.filter_win_size
+    spec = np.stack(self._spectra, axis=1) if trained else None
+    self.filter.retarget(direction_id, training_spec=spec)
+    if trained:
+        self.updates += 1</code></pre>
+</details>
+<div class="desc"><p>Follow a tracked source without resetting STFT, history or output.</p>
+<p>For an unchanged direction the learned filter remains untouched. A new
+steering vector is fitted from the same retained raw spectra, while
+overlap-add, sample counters and the processor identity are preserved.</p></div>
+</dd>
+</dl>
+</dd>
+<dt id="micarrayx.online.OnlineMUSIC"><code class="flex name class">
+<span>class <span class="ident">OnlineMUSIC</span></span>
+<span>(</span><span>tf_config,<br>*,<br>sample_rate=None,<br>fft_len=None,<br>stft_step=128,<br>min_freq=300.0,<br>max_freq=8000.0,<br>src_num=1,<br>music_win_size=50,<br>music_step=50,<br>weight_type='uniform',<br>threshold=0.0)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class OnlineMUSIC:
+    &#34;&#34;&#34;Localize consecutive audio blocks while preserving STFT/covariance overlap.
+
+    Call process() with real arrays shaped (channel, sample), preferably scaled
+    to [-1, 1]. Blocks may have any length, including less than one FFT window.
+    Only complete STFT and MUSIC windows produce results; no tail zero padding
+    is performed. State is bounded by one input block and music_win_size frames.
+
+    sample_rate and fft_len default to the HARK archive&#39;s samplingRate and nfft.
+    Explicit values must agree with archive metadata when it is present.
+    Frequency bins use the offline convention [ceil(min/df), floor(max/df)).
+    &#34;&#34;&#34;
+
+    def __init__(self, tf_config, *, sample_rate=None, fft_len=None, stft_step=128,
+                 min_freq=300.0, max_freq=8000.0, src_num=1, music_win_size=50,
+                 music_step=50, weight_type=&#34;uniform&#34;, threshold=0.0):
+        if not tf_config.get(&#34;tf&#34;):
+            raise ValueError(&#34;tf_config must contain at least one transfer function&#34;)
+        self.tf_config = tf_config
+        self.direction_ids = tuple(tf_config[&#34;tf&#34;])
+        matrices = [np.asarray(entry[&#34;mat&#34;]) for entry in tf_config[&#34;tf&#34;].values()]
+        first = matrices[0]
+        if first.ndim != 2 or first.shape[0] &lt; 2 or first.shape[1] &lt; 2:
+            raise ValueError(&#34;Transfer functions must have shape (channels &gt;= 2, frequency bins &gt;= 2)&#34;)
+        if any(mat.shape != first.shape or not np.isfinite(mat).all() for mat in matrices):
+            raise ValueError(&#34;Transfer functions must have matching shapes and finite values&#34;)
+        self.channels = first.shape[0]
+        archive_rate = tf_config.get(&#34;samplingRate&#34;)
+        archive_fft = tf_config.get(&#34;nfft&#34;)
+        if sample_rate is None:
+            if archive_rate is None:
+                raise ValueError(&#34;sample_rate is required when the transfer function has no samplingRate&#34;)
+            sample_rate = int(archive_rate)
+        if fft_len is None:
+            fft_len = int(archive_fft) if archive_fft is not None else 2 * (first.shape[1] - 1)
+        for name, value in ((&#34;sample_rate&#34;, sample_rate), (&#34;fft_len&#34;, fft_len),
+                            (&#34;stft_step&#34;, stft_step), (&#34;src_num&#34;, src_num),
+                            (&#34;music_win_size&#34;, music_win_size), (&#34;music_step&#34;, music_step)):
+            if not isinstance(value, (int, np.integer)) or value &lt;= 0:
+                raise ValueError(f&#34;{name} must be a positive integer&#34;)
+        if archive_rate is not None and int(archive_rate) != sample_rate:
+            raise ValueError(&#34;sample_rate must match the transfer function samplingRate&#34;)
+        if archive_fft is not None and int(archive_fft) != fft_len:
+            raise ValueError(&#34;fft_len must match the transfer function nfft&#34;)
+        if stft_step &gt; fft_len:
+            raise ValueError(&#34;stft_step must not exceed fft_len&#34;)
+        if not 0 &lt; src_num &lt; self.channels:
+            raise ValueError(&#34;src_num must be between 1 and the number of channels minus 1&#34;)
+        if weight_type not in (&#34;uniform&#34;, &#34;A&#34;):
+            raise ValueError(&#34;weight_type must be uniform or A&#34;)
+        if not np.isfinite(threshold):
+            raise ValueError(&#34;threshold must be finite&#34;)
+        if not (np.isfinite(min_freq) and np.isfinite(max_freq)
+                and 0 &lt;= min_freq &lt; max_freq &lt;= sample_rate / 2):
+            raise ValueError(&#34;Require 0 &lt;= min_freq &lt; max_freq &lt;= sample_rate / 2&#34;)
+        self.sample_rate, self.fft_len = int(sample_rate), int(fft_len)
+        self.stft_step, self.src_num = int(stft_step), int(src_num)
+        self.music_win_size, self.music_step = int(music_win_size), int(music_step)
+        self.weight_type, self.threshold = weight_type, float(threshold)
+        self.min_freq, self.max_freq = float(min_freq), float(max_freq)
+        self.df = sample_rate / fft_len
+        self.min_bin = int(np.ceil(min_freq / self.df))
+        self.max_bin = int(np.floor(max_freq / self.df))
+        if self.min_bin &gt;= self.max_bin or self.max_bin &gt; first.shape[1]:
+            raise ValueError(&#34;The requested frequency range is empty or outside the transfer functions&#34;)
+        if first.shape[1] &lt; fft_len // 2 + 1:
+            raise ValueError(&#34;Transfer functions do not contain enough bins for fft_len&#34;)
+        if weight_type == &#34;A&#34; and not (10 &lt;= self.min_bin * self.df
+                                        and (self.max_bin - 1) * self.df &lt;= 20000):
+            raise ValueError(&#34;A weighting requires frequency bins between 10 and 20000 Hz&#34;)
+        self._window = np.hamming(fft_len)
+        self.reset()
+
+    def reset(self):
+        &#34;&#34;&#34;Discard buffered samples/windows and restart capture-relative timestamps.&#34;&#34;&#34;
+        self._samples = np.empty((self.channels, 0), dtype=float)
+        self._spectra = deque(maxlen=self.music_win_size)
+        self._frame_count = 0
+        self._update_requested = False
+
+    def validate_parameters(self, *, min_freq, max_freq, src_num, threshold):
+        &#34;&#34;&#34;Validate runtime settings without changing stream state.&#34;&#34;&#34;
+        if isinstance(src_num, bool) or not isinstance(src_num, (int, np.integer)) or not 0 &lt; src_num &lt; self.channels:
+            raise ValueError(&#34;music_src_num must be an integer between 1 and channels - 1&#34;)
+        if not (np.isfinite(min_freq) and np.isfinite(max_freq)
+                and 0 &lt;= min_freq &lt; max_freq &lt;= self.sample_rate / 2):
+            raise ValueError(&#34;Require 0 &lt;= min_freq &lt; max_freq &lt;= sample_rate / 2&#34;)
+        low, high = int(np.ceil(min_freq / self.df)), int(np.floor(max_freq / self.df))
+        if low &gt;= high:
+            raise ValueError(&#34;The frequency range must contain at least one FFT bin&#34;)
+        if self.weight_type == &#34;A&#34; and not (10 &lt;= low * self.df and (high - 1) * self.df &lt;= 20000):
+            raise ValueError(&#34;A weighting requires frequency bins between 10 and 20000 Hz&#34;)
+        if not np.isfinite(threshold):
+            raise ValueError(&#34;thresh must be finite&#34;)
+        return low, high
+
+    def configure(self, *, min_freq, max_freq, src_num, threshold):
+        &#34;&#34;&#34;Apply validated settings while keeping the STFT window and clock.&#34;&#34;&#34;
+        low, high = self.validate_parameters(min_freq=min_freq, max_freq=max_freq,
+                                              src_num=src_num, threshold=threshold)
+        self.min_freq, self.max_freq = float(min_freq), float(max_freq)
+        self.min_bin, self.max_bin = low, high
+        self.src_num, self.threshold = int(src_num), float(threshold)
+        self.request_update()
+
+    def request_update(self):
+        &#34;&#34;&#34;Emit a result on the next STFT frame with a complete MUSIC window.&#34;&#34;&#34;
+        self._update_requested = True
+
+    def process(self, samples):
+        &#34;&#34;&#34;Consume a consecutive block and return a list of LocalizationResult objects.&#34;&#34;&#34;
+        samples = np.asarray(samples)
+        if samples.ndim != 2 or samples.shape[0] != self.channels:
+            raise ValueError(f&#34;samples must have shape ({self.channels}, sample_count)&#34;)
+        if not np.issubdtype(samples.dtype, np.number) or np.iscomplexobj(samples):
+            raise ValueError(&#34;samples must contain real numeric audio&#34;)
+        if not np.isfinite(samples).all():
+            raise ValueError(&#34;samples must be finite&#34;)
+        self._samples = np.concatenate((self._samples, samples), axis=1)
+        results = []
+        offset = 0
+        while offset + self.fft_len &lt;= self._samples.shape[1]:
+            frame = self._samples[:, offset:offset + self.fft_len] * self._window
+            # Retain all bins so a runtime frequency change can use the same
+            # complete covariance window immediately, without a warm-up gap.
+            spectrum = np.fft.rfft(frame, axis=1)
+            self._spectra.append(spectrum)
+            self._frame_count += 1
+            if (self._frame_count &gt;= self.music_win_size
+                    and (self._update_requested
+                         or (self._frame_count - self.music_win_size) % self.music_step == 0)):
+                results.append(self._localize())
+                self._update_requested = False
+            offset += self.stft_step
+        # copy() prevents a small overlapping tail from retaining a large input allocation.
+        self._samples = self._samples[:, offset:].copy()
+        return results
+
+    def _localize(self):
+        spec = np.stack(self._spectra, axis=1)[:, :, self.min_bin:self.max_bin]
+        power = compute_music_spec(
+            spec, self.src_num, self.tf_config, self.df, self.min_bin,
+            win_size=self.music_win_size, step=self.music_win_size,
+            weight_type=self.weight_type,
+        )[0].real.sum(axis=0)
+        power_db = 10 * np.log10(power + 1.0)
+        peaks = detect_peak(power_db - self.threshold)
+        sources = []
+        for column in sorted(peaks, key=lambda k: power_db[k], reverse=True)[:self.src_num]:
+            direction_id = self.direction_ids[column]
+            position = [float(x) for x in self.tf_config[&#34;tf&#34;][direction_id][&#34;position&#34;]]
+            x, y, z = position
+            sources.append({
+                &#34;direction_id&#34;: int(direction_id), &#34;position&#34;: position,
+                &#34;azimuth_deg&#34;: math.degrees(math.atan2(y, x)),
+                &#34;elevation_deg&#34;: math.degrees(math.atan2(z, math.hypot(x, y))),
+                &#34;power_db&#34;: float(power_db[column]),
+            })
+        return LocalizationResult(
+            sample_start=(self._frame_count - self.music_win_size) * self.stft_step,
+            sample_end=(self._frame_count - 1) * self.stft_step + self.fft_len,
+            sample_rate=self.sample_rate, direction_ids=self.direction_ids,
+            power_db=power_db, sources=sources,
+        )</code></pre>
+</details>
+<div class="desc"><p>Localize consecutive audio blocks while preserving STFT/covariance overlap.</p>
+<p>Call process() with real arrays shaped (channel, sample), preferably scaled
+to [-1, 1]. Blocks may have any length, including less than one FFT window.
+Only complete STFT and MUSIC windows produce results; no tail zero padding
+is performed. State is bounded by one input block and music_win_size frames.</p>
+<p>sample_rate and fft_len default to the HARK archive's samplingRate and nfft.
+Explicit values must agree with archive metadata when it is present.
+Frequency bins use the offline convention [ceil(min/df), floor(max/df)).</p></div>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.OnlineMUSIC.configure"><code class="name flex">
+<span>def <span class="ident">configure</span></span>(<span>self, *, min_freq, max_freq, src_num, threshold)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def configure(self, *, min_freq, max_freq, src_num, threshold):
+    &#34;&#34;&#34;Apply validated settings while keeping the STFT window and clock.&#34;&#34;&#34;
+    low, high = self.validate_parameters(min_freq=min_freq, max_freq=max_freq,
+                                          src_num=src_num, threshold=threshold)
+    self.min_freq, self.max_freq = float(min_freq), float(max_freq)
+    self.min_bin, self.max_bin = low, high
+    self.src_num, self.threshold = int(src_num), float(threshold)
+    self.request_update()</code></pre>
+</details>
+<div class="desc"><p>Apply validated settings while keeping the STFT window and clock.</p></div>
+</dd>
+<dt id="micarrayx.online.OnlineMUSIC.process"><code class="name flex">
+<span>def <span class="ident">process</span></span>(<span>self, samples)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def process(self, samples):
+    &#34;&#34;&#34;Consume a consecutive block and return a list of LocalizationResult objects.&#34;&#34;&#34;
+    samples = np.asarray(samples)
+    if samples.ndim != 2 or samples.shape[0] != self.channels:
+        raise ValueError(f&#34;samples must have shape ({self.channels}, sample_count)&#34;)
+    if not np.issubdtype(samples.dtype, np.number) or np.iscomplexobj(samples):
+        raise ValueError(&#34;samples must contain real numeric audio&#34;)
+    if not np.isfinite(samples).all():
+        raise ValueError(&#34;samples must be finite&#34;)
+    self._samples = np.concatenate((self._samples, samples), axis=1)
+    results = []
+    offset = 0
+    while offset + self.fft_len &lt;= self._samples.shape[1]:
+        frame = self._samples[:, offset:offset + self.fft_len] * self._window
+        # Retain all bins so a runtime frequency change can use the same
+        # complete covariance window immediately, without a warm-up gap.
+        spectrum = np.fft.rfft(frame, axis=1)
+        self._spectra.append(spectrum)
+        self._frame_count += 1
+        if (self._frame_count &gt;= self.music_win_size
+                and (self._update_requested
+                     or (self._frame_count - self.music_win_size) % self.music_step == 0)):
+            results.append(self._localize())
+            self._update_requested = False
+        offset += self.stft_step
+    # copy() prevents a small overlapping tail from retaining a large input allocation.
+    self._samples = self._samples[:, offset:].copy()
+    return results</code></pre>
+</details>
+<div class="desc"><p>Consume a consecutive block and return a list of LocalizationResult objects.</p></div>
+</dd>
+<dt id="micarrayx.online.OnlineMUSIC.request_update"><code class="name flex">
+<span>def <span class="ident">request_update</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def request_update(self):
+    &#34;&#34;&#34;Emit a result on the next STFT frame with a complete MUSIC window.&#34;&#34;&#34;
+    self._update_requested = True</code></pre>
+</details>
+<div class="desc"><p>Emit a result on the next STFT frame with a complete MUSIC window.</p></div>
+</dd>
+<dt id="micarrayx.online.OnlineMUSIC.reset"><code class="name flex">
+<span>def <span class="ident">reset</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def reset(self):
+    &#34;&#34;&#34;Discard buffered samples/windows and restart capture-relative timestamps.&#34;&#34;&#34;
+    self._samples = np.empty((self.channels, 0), dtype=float)
+    self._spectra = deque(maxlen=self.music_win_size)
+    self._frame_count = 0
+    self._update_requested = False</code></pre>
+</details>
+<div class="desc"><p>Discard buffered samples/windows and restart capture-relative timestamps.</p></div>
+</dd>
+<dt id="micarrayx.online.OnlineMUSIC.validate_parameters"><code class="name flex">
+<span>def <span class="ident">validate_parameters</span></span>(<span>self, *, min_freq, max_freq, src_num, threshold)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def validate_parameters(self, *, min_freq, max_freq, src_num, threshold):
+    &#34;&#34;&#34;Validate runtime settings without changing stream state.&#34;&#34;&#34;
+    if isinstance(src_num, bool) or not isinstance(src_num, (int, np.integer)) or not 0 &lt; src_num &lt; self.channels:
+        raise ValueError(&#34;music_src_num must be an integer between 1 and channels - 1&#34;)
+    if not (np.isfinite(min_freq) and np.isfinite(max_freq)
+            and 0 &lt;= min_freq &lt; max_freq &lt;= self.sample_rate / 2):
+        raise ValueError(&#34;Require 0 &lt;= min_freq &lt; max_freq &lt;= sample_rate / 2&#34;)
+    low, high = int(np.ceil(min_freq / self.df)), int(np.floor(max_freq / self.df))
+    if low &gt;= high:
+        raise ValueError(&#34;The frequency range must contain at least one FFT bin&#34;)
+    if self.weight_type == &#34;A&#34; and not (10 &lt;= low * self.df and (high - 1) * self.df &lt;= 20000):
+        raise ValueError(&#34;A weighting requires frequency bins between 10 and 20000 Hz&#34;)
+    if not np.isfinite(threshold):
+        raise ValueError(&#34;thresh must be finite&#34;)
+    return low, high</code></pre>
+</details>
+<div class="desc"><p>Validate runtime settings without changing stream state.</p></div>
+</dd>
+</dl>
+</dd>
+<dt id="micarrayx.online.PyAudioCapture"><code class="flex name class">
+<span>class <span class="ident">PyAudioCapture</span></span>
+<span>(</span><span>device='micarrayx_capture',<br>*,<br>channels,<br>sample_rate,<br>sample_width=2,<br>chunk_size=1024,<br>queue_size=64)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class PyAudioCapture:
+    &#34;&#34;&#34;Context-managed multichannel ALSA capture with a bounded callback queue.
+
+    Iterate over normalized arrays in (channel, sample) order. The PortAudio
+    callback only queues bytes, so MUSIC runs outside the audio thread. An
+    overflow or a full queue raises an error instead of hiding missing samples.
+    &#34;&#34;&#34;
+
+    def __init__(self, device=&#34;micarrayx_capture&#34;, *, channels, sample_rate,
+                 sample_width=2, chunk_size=1024, queue_size=64):
+        for name, value in ((&#34;channels&#34;, channels), (&#34;sample_rate&#34;, sample_rate),
+                            (&#34;chunk_size&#34;, chunk_size), (&#34;queue_size&#34;, queue_size)):
+            if not isinstance(value, int) or value &lt;= 0:
+                raise ValueError(f&#34;{name} must be a positive integer&#34;)
+        if sample_width not in (1, 2, 3, 4):
+            raise ValueError(&#34;sample_width must be 1, 2, 3, or 4&#34;)
+        self.device, self.channels, self.sample_rate = device, channels, sample_rate
+        self.sample_width, self.chunk_size = sample_width, chunk_size
+        self._queue = Queue(maxsize=queue_size)
+        self._error = None
+        self._finished = False
+        self._pa = self._stream = None
+
+    def _callback(self, data, frame_count, time_info, status):
+        pa = _pyaudio()
+        if status:
+            self._error = RuntimeError(f&#34;Audio capture discontinuity (PortAudio status {status}); &#34;
+                                       &#34;increase chunk_size or reduce processing load&#34;)
+            return None, pa.paAbort
+        if data is None or len(data) != frame_count * self.channels * self.sample_width:
+            self._error = RuntimeError(&#34;Audio capture returned an incomplete PCM block&#34;)
+            return None, pa.paAbort
+        try:
+            self._queue.put_nowait(data)
+        except Full:
+            self._error = RuntimeError(&#34;Audio capture queue is full; processing cannot keep up. &#34;
+                                       &#34;Increase the processing update interval or queue_size, or reduce the load.&#34;)
+            return None, pa.paAbort
+        return None, pa.paContinue
+
+    def __enter__(self):
+        if self._pa is not None:
+            raise RuntimeError(&#34;Audio capture is already open&#34;)
+        self._error = None
+        self._finished = False
+        while not self._queue.empty():
+            self._queue.get_nowait()
+        self._pa = _pyaudio().PyAudio()
+        try:
+            index = resolve_device(self._pa, self.device, &#34;input&#34;)
+            self._stream = self._pa.open(
+                format=self._pa.get_format_from_width(self.sample_width, unsigned=True),
+                channels=self.channels, rate=self.sample_rate, input=True,
+                input_device_index=index, frames_per_buffer=self.chunk_size,
+                stream_callback=self._callback, start=False,
+            )
+            self._stream.start_stream()
+        except BaseException:
+            self.close()
+            raise
+        return self
+
+    def __iter__(self):
+        if self._stream is None:
+            raise RuntimeError(&#34;Use PyAudioCapture inside a with statement&#34;)
+        while self._stream is not None:
+            if self._error is not None:
+                raise self._error
+            try:
+                data = self._queue.get(timeout=0.1)
+            except Empty:
+                if self._finished:
+                    return
+                if not self._stream.is_active():
+                    raise RuntimeError(&#34;Audio capture stopped unexpectedly&#34;)
+                continue
+            yield pcm_to_float(data, self.channels, self.sample_width)
+
+    def stop(self):
+        &#34;&#34;&#34;Stop acquiring samples; iteration continues until queued blocks are consumed.&#34;&#34;&#34;
+        if self._stream is not None and not self._finished:
+            self._stream.stop_stream()
+            self._finished = True
+
+    def close(self):
+        try:
+            if self._stream is not None:
+                try:
+                    self.stop()
+                finally:
+                    self._stream.close()
+        finally:
+            self._stream = None
+            if self._pa is not None:
+                self._pa.terminate()
+                self._pa = None
+
+    def __exit__(self, exc_type, exc, traceback):
+        self.close()</code></pre>
+</details>
+<div class="desc"><p>Context-managed multichannel ALSA capture with a bounded callback queue.</p>
+<p>Iterate over normalized arrays in (channel, sample) order. The PortAudio
+callback only queues bytes, so MUSIC runs outside the audio thread. An
+overflow or a full queue raises an error instead of hiding missing samples.</p></div>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.PyAudioCapture.close"><code class="name flex">
+<span>def <span class="ident">close</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def close(self):
+    try:
+        if self._stream is not None:
+            try:
+                self.stop()
+            finally:
+                self._stream.close()
+    finally:
+        self._stream = None
+        if self._pa is not None:
+            self._pa.terminate()
+            self._pa = None</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.PyAudioCapture.stop"><code class="name flex">
+<span>def <span class="ident">stop</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def stop(self):
+    &#34;&#34;&#34;Stop acquiring samples; iteration continues until queued blocks are consumed.&#34;&#34;&#34;
+    if self._stream is not None and not self._finished:
+        self._stream.stop_stream()
+        self._finished = True</code></pre>
+</details>
+<div class="desc"><p>Stop acquiring samples; iteration continues until queued blocks are consumed.</p></div>
+</dd>
+</dl>
+</dd>
+<dt id="micarrayx.online.SourceTracker"><code class="flex name class">
+<span>class <span class="ident">SourceTracker</span></span>
+<span>(</span><span>*, max_diff=10.0, min_interval=1.0)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class SourceTracker:
+    &#34;&#34;&#34;Track direction observations across bounded gaps, using the audio clock.
+
+    max_diff is a 3-D angular gate in degrees; min_interval is the maximum
+    undetected interval in seconds. A detection covers its localization window:
+    the gap before a new observation is max(0, sample_start - last_seen_sample).
+    Unmatched tracks expire when sample_end - last_seen_sample exceeds the
+    interval. Overlapping/adjacent detected windows therefore preserve IDs even
+    with min_interval=0. The name min_interval is retained from the public API.
+
+    Assignment maximizes the number of valid one-to-one matches before
+    minimizing total angular distance. IDs increase monotonically until reset().
+    &#34;&#34;&#34;
+
+    def __init__(self, *, max_diff=10., min_interval=1.):
+        if not np.isfinite(max_diff) or not 0 &lt;= max_diff &lt;= 180:
+            raise ValueError(&#34;max_diff must be between 0 and 180 degrees&#34;)
+        if not np.isfinite(min_interval) or min_interval &lt; 0:
+            raise ValueError(&#34;min_interval must be finite and nonnegative seconds&#34;)
+        self.max_diff, self.min_interval = float(max_diff), float(min_interval)
+        self.reset()
+
+    def reset(self):
+        self._tracks = {}
+        self._next_id = 0
+        self._sample_rate = self._last_end = None
+
+    def configure(self, *, max_diff, min_interval):
+        &#34;&#34;&#34;Change association gates without resetting identities or history.&#34;&#34;&#34;
+        # Constructor validation is independent of tracking state.
+        validated = SourceTracker(max_diff=max_diff, min_interval=min_interval)
+        self.max_diff, self.min_interval = validated.max_diff, validated.min_interval
+
+    def process(self, result):
+        if not isinstance(result, LocalizationResult):
+            raise TypeError(&#34;SourceTracker.process requires a LocalizationResult&#34;)
+        if (not isinstance(result.sample_rate, (int, np.integer)) or result.sample_rate &lt;= 0
+                or not isinstance(result.sample_start, (int, np.integer))
+                or not isinstance(result.sample_end, (int, np.integer))
+                or not 0 &lt;= result.sample_start &lt; result.sample_end):
+            raise ValueError(&#34;localization must have valid sample positions and a positive sample_rate&#34;)
+        if self._sample_rate is not None and result.sample_rate != self._sample_rate:
+            raise ValueError(&#34;sample_rate changed; reset the tracker before a new capture&#34;)
+        if self._last_end is not None and result.sample_end &lt;= self._last_end:
+            raise ValueError(&#34;localization sample_end must increase strictly&#34;)
+        detections = deepcopy(result.sources)
+        for source in detections:
+            _direction(source)  # Validate before changing any state.
+        timeout = self.min_interval * result.sample_rate
+        expired = []
+        for key, track in list(self._tracks.items()):
+            if result.sample_start - track[&#34;last_seen_sample&#34;] &gt; timeout + 1e-9:
+                expired.append(key)
+                del self._tracks[key]
+        keys = sorted(self._tracks)
+        # Stable physical ordering avoids making ties depend on MUSIC power rank.
+        columns = sorted(range(len(detections)), key=lambda i: (
+            detections[i][&#34;azimuth_deg&#34;] % 360, detections[i].get(&#34;elevation_deg&#34;, 0),
+            detections[i][&#34;direction_id&#34;]))
+        matches = {}
+        if keys and columns:
+            unmatched_cost = (len(keys) + 1) * (self.max_diff + 1)
+            costs = np.full((len(keys), len(columns) + len(keys)), unmatched_cost)
+            for row, key in enumerate(keys):
+                for column, index in enumerate(columns):
+                    distance = angular_distance(self._tracks[key], detections[index])
+                    costs[row, column] = distance if distance &lt;= self.max_diff + 1e-9 else 2 * unmatched_cost
+            rows, assigned = linear_sum_assignment(costs)
+            for row, column in zip(rows, assigned):
+                if column &lt; len(columns) and costs[row, column] &lt; unmatched_cost:
+                    matches[columns[column]] = keys[row]
+        observed_ids = set()
+        for index, source in enumerate(detections):
+            key = matches.get(index)
+            if key is None:
+                key = self._next_id
+                self._next_id += 1
+            source[&#34;source_id&#34;] = key
+            observed_ids.add(key)
+            self._tracks[key] = {**deepcopy(source), &#34;last_seen_sample&#34;: int(result.sample_end)}
+        tracks = []
+        for key, track in list(sorted(self._tracks.items())):
+            silence = result.sample_end - track[&#34;last_seen_sample&#34;]
+            if key not in observed_ids and silence &gt; timeout + 1e-9:
+                expired.append(key)
+                del self._tracks[key]
+                continue
+            tracks.append({**deepcopy(track), &#34;detected&#34;: key in observed_ids,
+                           &#34;silence_seconds&#34;: silence / result.sample_rate})
+        self._sample_rate, self._last_end = result.sample_rate, result.sample_end
+        return TrackerResult(
+            result.sample_start, result.sample_end, result.sample_rate, result.direction_ids,
+            result.power_db.copy(), detections, tracks, sorted(expired))</code></pre>
+</details>
+<div class="desc"><p>Track direction observations across bounded gaps, using the audio clock.</p>
+<p>max_diff is a 3-D angular gate in degrees; min_interval is the maximum
+undetected interval in seconds. A detection covers its localization window:
+the gap before a new observation is max(0, sample_start - last_seen_sample).
+Unmatched tracks expire when sample_end - last_seen_sample exceeds the
+interval. Overlapping/adjacent detected windows therefore preserve IDs even
+with min_interval=0. The name min_interval is retained from the public API.</p>
+<p>Assignment maximizes the number of valid one-to-one matches before
+minimizing total angular distance. IDs increase monotonically until reset().</p></div>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.SourceTracker.configure"><code class="name flex">
+<span>def <span class="ident">configure</span></span>(<span>self, *, max_diff, min_interval)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def configure(self, *, max_diff, min_interval):
+    &#34;&#34;&#34;Change association gates without resetting identities or history.&#34;&#34;&#34;
+    # Constructor validation is independent of tracking state.
+    validated = SourceTracker(max_diff=max_diff, min_interval=min_interval)
+    self.max_diff, self.min_interval = validated.max_diff, validated.min_interval</code></pre>
+</details>
+<div class="desc"><p>Change association gates without resetting identities or history.</p></div>
+</dd>
+<dt id="micarrayx.online.SourceTracker.process"><code class="name flex">
+<span>def <span class="ident">process</span></span>(<span>self, result)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def process(self, result):
+    if not isinstance(result, LocalizationResult):
+        raise TypeError(&#34;SourceTracker.process requires a LocalizationResult&#34;)
+    if (not isinstance(result.sample_rate, (int, np.integer)) or result.sample_rate &lt;= 0
+            or not isinstance(result.sample_start, (int, np.integer))
+            or not isinstance(result.sample_end, (int, np.integer))
+            or not 0 &lt;= result.sample_start &lt; result.sample_end):
+        raise ValueError(&#34;localization must have valid sample positions and a positive sample_rate&#34;)
+    if self._sample_rate is not None and result.sample_rate != self._sample_rate:
+        raise ValueError(&#34;sample_rate changed; reset the tracker before a new capture&#34;)
+    if self._last_end is not None and result.sample_end &lt;= self._last_end:
+        raise ValueError(&#34;localization sample_end must increase strictly&#34;)
+    detections = deepcopy(result.sources)
+    for source in detections:
+        _direction(source)  # Validate before changing any state.
+    timeout = self.min_interval * result.sample_rate
+    expired = []
+    for key, track in list(self._tracks.items()):
+        if result.sample_start - track[&#34;last_seen_sample&#34;] &gt; timeout + 1e-9:
+            expired.append(key)
+            del self._tracks[key]
+    keys = sorted(self._tracks)
+    # Stable physical ordering avoids making ties depend on MUSIC power rank.
+    columns = sorted(range(len(detections)), key=lambda i: (
+        detections[i][&#34;azimuth_deg&#34;] % 360, detections[i].get(&#34;elevation_deg&#34;, 0),
+        detections[i][&#34;direction_id&#34;]))
+    matches = {}
+    if keys and columns:
+        unmatched_cost = (len(keys) + 1) * (self.max_diff + 1)
+        costs = np.full((len(keys), len(columns) + len(keys)), unmatched_cost)
+        for row, key in enumerate(keys):
+            for column, index in enumerate(columns):
+                distance = angular_distance(self._tracks[key], detections[index])
+                costs[row, column] = distance if distance &lt;= self.max_diff + 1e-9 else 2 * unmatched_cost
+        rows, assigned = linear_sum_assignment(costs)
+        for row, column in zip(rows, assigned):
+            if column &lt; len(columns) and costs[row, column] &lt; unmatched_cost:
+                matches[columns[column]] = keys[row]
+    observed_ids = set()
+    for index, source in enumerate(detections):
+        key = matches.get(index)
+        if key is None:
+            key = self._next_id
+            self._next_id += 1
+        source[&#34;source_id&#34;] = key
+        observed_ids.add(key)
+        self._tracks[key] = {**deepcopy(source), &#34;last_seen_sample&#34;: int(result.sample_end)}
+    tracks = []
+    for key, track in list(sorted(self._tracks.items())):
+        silence = result.sample_end - track[&#34;last_seen_sample&#34;]
+        if key not in observed_ids and silence &gt; timeout + 1e-9:
+            expired.append(key)
+            del self._tracks[key]
+            continue
+        tracks.append({**deepcopy(track), &#34;detected&#34;: key in observed_ids,
+                       &#34;silence_seconds&#34;: silence / result.sample_rate})
+    self._sample_rate, self._last_end = result.sample_rate, result.sample_end
+    return TrackerResult(
+        result.sample_start, result.sample_end, result.sample_rate, result.direction_ids,
+        result.power_db.copy(), detections, tracks, sorted(expired))</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.SourceTracker.reset"><code class="name flex">
+<span>def <span class="ident">reset</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def reset(self):
+    self._tracks = {}
+    self._next_id = 0
+    self._sample_rate = self._last_end = None</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+</dl>
+</dd>
+<dt id="micarrayx.online.TrackerResult"><code class="flex name class">
+<span>class <span class="ident">TrackerResult</span></span>
+<span>(</span><span>sample_start: int,<br>sample_end: int,<br>sample_rate: int,<br>direction_ids: tuple,<br>power_db: numpy.ndarray,<br>sources: list,<br>tracks: list = &lt;factory&gt;,<br>expired_source_ids: list = &lt;factory&gt;)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">@dataclass
+class TrackerResult(LocalizationResult):
+    &#34;&#34;&#34;Localization plus source IDs, retained tracks and expired identities.
+
+    sources contains this window&#39;s detections, each with a source_id. tracks
+    also contains temporarily undetected sources; detected=False distinguishes
+    them. Downstream enhancement should retain processors for all tracks.
+    &#34;&#34;&#34;
+
+    tracks: list = field(default_factory=list)
+    expired_source_ids: list = field(default_factory=list)
+
+    def to_dict(self, *, include_spectrum=False):
+        result = super().to_dict(include_spectrum=include_spectrum)
+        result.update(tracks=self.tracks, expired_source_ids=self.expired_source_ids)
+        return result</code></pre>
+</details>
+<div class="desc"><p>Localization plus source IDs, retained tracks and expired identities.</p>
+<p>sources contains this window's detections, each with a source_id. tracks
+also contains temporarily undetected sources; detected=False distinguishes
+them. Downstream enhancement should retain processors for all tracks.</p></div>
+<h3>Ancestors</h3>
+<ul class="hlist">
+<li><a title="micarrayx.online.music.LocalizationResult" href="music.html#micarrayx.online.music.LocalizationResult">LocalizationResult</a></li>
+</ul>
+<h3>Instance variables</h3>
+<dl>
+<dt id="micarrayx.online.TrackerResult.expired_source_ids"><code class="name">var <span class="ident">expired_source_ids</span> : list</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.TrackerResult.tracks"><code class="name">var <span class="ident">tracks</span> : list</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+</dl>
+<h3>Inherited members</h3>
+<ul class="hlist">
+<li><code><b><a title="micarrayx.online.music.LocalizationResult" href="music.html#micarrayx.online.music.LocalizationResult">LocalizationResult</a></b></code>:
+<ul class="hlist">
+<li><code><a title="micarrayx.online.music.LocalizationResult.to_dict" href="music.html#micarrayx.online.music.LocalizationResult.to_dict">to_dict</a></code></li>
+</ul>
+</li>
+</ul>
+</dd>
+</dl>
+</section>
+</article>
+<nav id="sidebar">
+<div class="toc">
+<ul></ul>
+</div>
+<ul id="index">
+<li><h3>Super-module</h3>
+<ul>
+<li><code><a title="micarrayx" href="../index.html">micarrayx</a></code></li>
+</ul>
+</li>
+<li><h3><a href="#header-submodules">Sub-modules</a></h3>
+<ul>
+<li><code><a title="micarrayx.online.audio" href="audio.html">micarrayx.online.audio</a></code></li>
+<li><code><a title="micarrayx.online.enhancement" href="enhancement.html">micarrayx.online.enhancement</a></code></li>
+<li><code><a title="micarrayx.online.filter_gsc" href="filter_gsc.html">micarrayx.online.filter_gsc</a></code></li>
+<li><code><a title="micarrayx.online.gsc" href="gsc.html">micarrayx.online.gsc</a></code></li>
+<li><code><a title="micarrayx.online.localize" href="localize.html">micarrayx.online.localize</a></code></li>
+<li><code><a title="micarrayx.online.music" href="music.html">micarrayx.online.music</a></code></li>
+<li><code><a title="micarrayx.online.server" href="server.html">micarrayx.online.server</a></code></li>
+<li><code><a title="micarrayx.online.tracker" href="tracker.html">micarrayx.online.tracker</a></code></li>
+<li><code><a title="micarrayx.online.transcription" href="transcription.html">micarrayx.online.transcription</a></code></li>
+</ul>
+</li>
+<li><h3><a href="#header-functions">Functions</a></h3>
+<ul class="">
+<li><code><a title="micarrayx.online.list_devices" href="#micarrayx.online.list_devices">list_devices</a></code></li>
+<li><code><a title="micarrayx.online.play_wav" href="#micarrayx.online.play_wav">play_wav</a></code></li>
+</ul>
+</li>
+<li><h3><a href="#header-classes">Classes</a></h3>
+<ul>
+<li>
+<h4><code><a title="micarrayx.online.LocalizationResult" href="#micarrayx.online.LocalizationResult">LocalizationResult</a></code></h4>
+<ul class="two-column">
+<li><code><a title="micarrayx.online.LocalizationResult.direction_ids" href="#micarrayx.online.LocalizationResult.direction_ids">direction_ids</a></code></li>
+<li><code><a title="micarrayx.online.LocalizationResult.power_db" href="#micarrayx.online.LocalizationResult.power_db">power_db</a></code></li>
+<li><code><a title="micarrayx.online.LocalizationResult.sample_end" href="#micarrayx.online.LocalizationResult.sample_end">sample_end</a></code></li>
+<li><code><a title="micarrayx.online.LocalizationResult.sample_rate" href="#micarrayx.online.LocalizationResult.sample_rate">sample_rate</a></code></li>
+<li><code><a title="micarrayx.online.LocalizationResult.sample_start" href="#micarrayx.online.LocalizationResult.sample_start">sample_start</a></code></li>
+<li><code><a title="micarrayx.online.LocalizationResult.sources" href="#micarrayx.online.LocalizationResult.sources">sources</a></code></li>
+<li><code><a title="micarrayx.online.LocalizationResult.to_dict" href="#micarrayx.online.LocalizationResult.to_dict">to_dict</a></code></li>
+</ul>
+</li>
+<li>
+<h4><code><a title="micarrayx.online.OnlineGSC" href="#micarrayx.online.OnlineGSC">OnlineGSC</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.OnlineGSC.flush" href="#micarrayx.online.OnlineGSC.flush">flush</a></code></li>
+<li><code><a title="micarrayx.online.OnlineGSC.process" href="#micarrayx.online.OnlineGSC.process">process</a></code></li>
+<li><code><a title="micarrayx.online.OnlineGSC.reset" href="#micarrayx.online.OnlineGSC.reset">reset</a></code></li>
+<li><code><a title="micarrayx.online.OnlineGSC.retarget" href="#micarrayx.online.OnlineGSC.retarget">retarget</a></code></li>
+</ul>
+</li>
+<li>
+<h4><code><a title="micarrayx.online.OnlineMUSIC" href="#micarrayx.online.OnlineMUSIC">OnlineMUSIC</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.OnlineMUSIC.configure" href="#micarrayx.online.OnlineMUSIC.configure">configure</a></code></li>
+<li><code><a title="micarrayx.online.OnlineMUSIC.process" href="#micarrayx.online.OnlineMUSIC.process">process</a></code></li>
+<li><code><a title="micarrayx.online.OnlineMUSIC.request_update" href="#micarrayx.online.OnlineMUSIC.request_update">request_update</a></code></li>
+<li><code><a title="micarrayx.online.OnlineMUSIC.reset" href="#micarrayx.online.OnlineMUSIC.reset">reset</a></code></li>
+<li><code><a title="micarrayx.online.OnlineMUSIC.validate_parameters" href="#micarrayx.online.OnlineMUSIC.validate_parameters">validate_parameters</a></code></li>
+</ul>
+</li>
+<li>
+<h4><code><a title="micarrayx.online.PyAudioCapture" href="#micarrayx.online.PyAudioCapture">PyAudioCapture</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.PyAudioCapture.close" href="#micarrayx.online.PyAudioCapture.close">close</a></code></li>
+<li><code><a title="micarrayx.online.PyAudioCapture.stop" href="#micarrayx.online.PyAudioCapture.stop">stop</a></code></li>
+</ul>
+</li>
+<li>
+<h4><code><a title="micarrayx.online.SourceTracker" href="#micarrayx.online.SourceTracker">SourceTracker</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.SourceTracker.configure" href="#micarrayx.online.SourceTracker.configure">configure</a></code></li>
+<li><code><a title="micarrayx.online.SourceTracker.process" href="#micarrayx.online.SourceTracker.process">process</a></code></li>
+<li><code><a title="micarrayx.online.SourceTracker.reset" href="#micarrayx.online.SourceTracker.reset">reset</a></code></li>
+</ul>
+</li>
+<li>
+<h4><code><a title="micarrayx.online.TrackerResult" href="#micarrayx.online.TrackerResult">TrackerResult</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.TrackerResult.expired_source_ids" href="#micarrayx.online.TrackerResult.expired_source_ids">expired_source_ids</a></code></li>
+<li><code><a title="micarrayx.online.TrackerResult.tracks" href="#micarrayx.online.TrackerResult.tracks">tracks</a></code></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</nav>
+</main>
+<footer id="footer">
+<p>Generated by <a href="https://pdoc3.github.io/pdoc" title="pdoc: Python API documentation generator"><cite>pdoc</cite> 0.11.6</a>.</p>
+</footer>
+</body>
+</html>

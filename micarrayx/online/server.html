@@ -1,0 +1,1109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+<meta name="generator" content="pdoc3 0.11.6">
+<title>micarrayx.online.server API documentation</title>
+<meta name="description" content="HTTP/SSE server for a shared ALSA microphone and incremental MUSIC processing …">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/10up-sanitize.css/13.0.0/sanitize.min.css" integrity="sha512-y1dtMcuvtTMJc1yPgEqF0ZjQbhnc/bFhyvIyVNb9Zk5mIGtqVaAB1Ttl28su8AvFMOY0EwRbAe+HCLqj6W7/KA==" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/10up-sanitize.css/13.0.0/typography.min.css" integrity="sha512-Y1DYSb995BAfxobCkKepB1BqJJTPrOp3zPL74AWFugHHmmdcvO+C48WLrUOlhGMc0QG7AE3f7gmvvcrmX2fDoA==" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/default.min.css" crossorigin>
+<style>:root{--highlight-color:#fe9}.flex{display:flex !important}body{line-height:1.5em}#content{padding:20px}#sidebar{padding:1.5em;overflow:hidden}#sidebar > *:last-child{margin-bottom:2cm}.http-server-breadcrumbs{font-size:130%;margin:0 0 15px 0}#footer{font-size:.75em;padding:5px 30px;border-top:1px solid #ddd;text-align:right}#footer p{margin:0 0 0 1em;display:inline-block}#footer p:last-child{margin-right:30px}h1,h2,h3,h4,h5{font-weight:300}h1{font-size:2.5em;line-height:1.1em}h2{font-size:1.75em;margin:2em 0 .50em 0}h3{font-size:1.4em;margin:1.6em 0 .7em 0}h4{margin:0;font-size:105%}h1:target,h2:target,h3:target,h4:target,h5:target,h6:target{background:var(--highlight-color);padding:.2em 0}a{color:#058;text-decoration:none;transition:color .2s ease-in-out}a:visited{color:#503}a:hover{color:#b62}.title code{font-weight:bold}h2[id^="header-"]{margin-top:2em}.ident{color:#900;font-weight:bold}pre code{font-size:.8em;line-height:1.4em;padding:1em;display:block}code{background:#f3f3f3;font-family:"DejaVu Sans Mono",monospace;padding:1px 4px;overflow-wrap:break-word}h1 code{background:transparent}pre{border-top:1px solid #ccc;border-bottom:1px solid #ccc;margin:1em 0}#http-server-module-list{display:flex;flex-flow:column}#http-server-module-list div{display:flex}#http-server-module-list dt{min-width:10%}#http-server-module-list p{margin-top:0}.toc ul,#index{list-style-type:none;margin:0;padding:0}#index code{background:transparent}#index h3{border-bottom:1px solid #ddd}#index ul{padding:0}#index h4{margin-top:.6em;font-weight:bold}@media (min-width:200ex){#index .two-column{column-count:2}}@media (min-width:300ex){#index .two-column{column-count:3}}dl{margin-bottom:2em}dl dl:last-child{margin-bottom:4em}dd{margin:0 0 1em 3em}#header-classes + dl > dd{margin-bottom:3em}dd dd{margin-left:2em}dd p{margin:10px 0}.name{background:#eee;font-size:.85em;padding:5px 10px;display:inline-block;min-width:40%}.name:hover{background:#e0e0e0}dt:target .name{background:var(--highlight-color)}.name > span:first-child{white-space:nowrap}.name.class > span:nth-child(2){margin-left:.4em}.inherited{color:#999;border-left:5px solid #eee;padding-left:1em}.inheritance em{font-style:normal;font-weight:bold}.desc h2{font-weight:400;font-size:1.25em}.desc h3{font-size:1em}.desc dt code{background:inherit}.source > summary,.git-link-div{color:#666;text-align:right;font-weight:400;font-size:.8em;text-transform:uppercase}.source summary > *{white-space:nowrap;cursor:pointer}.git-link{color:inherit;margin-left:1em}.source pre{max-height:500px;overflow:auto;margin:0}.source pre code{font-size:12px;overflow:visible;min-width:max-content}.hlist{list-style:none}.hlist li{display:inline}.hlist li:after{content:',\2002'}.hlist li:last-child:after{content:none}.hlist .hlist{display:inline;padding-left:1em}img{max-width:100%}td{padding:0 .5em}.admonition{padding:.1em 1em;margin:1em 0}.admonition-title{font-weight:bold}.admonition.note,.admonition.info,.admonition.important{background:#aef}.admonition.todo,.admonition.versionadded,.admonition.tip,.admonition.hint{background:#dfd}.admonition.warning,.admonition.versionchanged,.admonition.deprecated{background:#fd4}.admonition.error,.admonition.danger,.admonition.caution{background:lightpink}</style>
+<style media="screen and (min-width: 700px)">@media screen and (min-width:700px){#sidebar{width:30%;height:100vh;overflow:auto;position:sticky;top:0}#content{width:70%;max-width:100ch;padding:3em 4em;border-left:1px solid #ddd}pre code{font-size:1em}.name{font-size:1em}main{display:flex;flex-direction:row-reverse;justify-content:flex-end}.toc ul ul,#index ul ul{padding-left:1em}.toc > ul > li{margin-top:.5em}}</style>
+<style media="print">@media print{#sidebar h1{page-break-before:always}.source{display:none}}@media print{*{background:transparent !important;color:#000 !important;box-shadow:none !important;text-shadow:none !important}a[href]:after{content:" (" attr(href) ")";font-size:90%}a[href][title]:after{content:none}abbr[title]:after{content:" (" attr(title) ")"}.ir a:after,a[href^="javascript:"]:after,a[href^="#"]:after{content:""}pre,blockquote{border:1px solid #999;page-break-inside:avoid}thead{display:table-header-group}tr,img{page-break-inside:avoid}img{max-width:100% !important}@page{margin:0.5cm}p,h2,h3{orphans:3;widows:3}h1,h2,h3,h4,h5,h6{page-break-after:avoid}}</style>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha512-D9gUyxqja7hBtkWpPWGt9wfbfaMGVt9gnyCvYa+jojwwPHLCzUm5i8rpk7vD7wNee9bA35eYIjobYPaQuKS1MQ==" crossorigin></script>
+<script>window.addEventListener('DOMContentLoaded', () => {
+hljs.configure({languages: ['bash', 'css', 'diff', 'graphql', 'ini', 'javascript', 'json', 'plaintext', 'python', 'python-repl', 'rust', 'shell', 'sql', 'typescript', 'xml', 'yaml']});
+hljs.highlightAll();
+/* Collapse source docstrings */
+setTimeout(() => {
+[...document.querySelectorAll('.hljs.language-python > .hljs-string')]
+.filter(el => el.innerHTML.length > 200 && ['"""', "'''"].includes(el.innerHTML.substring(0, 3)))
+.forEach(el => {
+let d = document.createElement('details');
+d.classList.add('hljs-string');
+d.innerHTML = '<summary>"""</summary>' + el.innerHTML.substring(3);
+el.replaceWith(d);
+});
+}, 100);
+})</script>
+</head>
+<body>
+<main>
+<article id="content">
+<header>
+<h1 class="title">Module <code>micarrayx.online.server</code></h1>
+</header>
+<section id="section-intro">
+<p>HTTP/SSE server for a shared ALSA microphone and incremental MUSIC processing.</p>
+<p>GET /api/events streams config, status, frame, enhanced mono audio and transcription events. Each frame contains
+TrackerResult.to_dict(include_spectrum=True), channel levels, and timing.
+GET /api/config and /api/status provide JSON snapshots; /health reports health.
+PATCH /api/config atomically changes localization/tracking parameters.
+GET/PATCH /api/transcription snapshots/controls per-source opt-in transcription.
+Only one capture/processing worker runs, independently of browser connections.</p>
+</section>
+<section>
+</section>
+<section>
+</section>
+<section>
+<h2 class="section-title" id="header-functions">Functions</h2>
+<dl>
+<dt id="micarrayx.online.server.channel_levels"><code class="name flex">
+<span>def <span class="ident">channel_levels</span></span>(<span>block, *, sample_width=2)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def channel_levels(block, *, sample_width=2):
+    &#34;&#34;&#34;Per-channel normalized PCM levels, with a finite -120 dBFS silence floor.&#34;&#34;&#34;
+    rms = np.sqrt(np.mean(np.square(block), axis=1))
+    peaks = np.max(np.abs(block), axis=1)
+    positive_full_scale = 1 - 2 ** -(sample_width * 8 - 1)
+    return [{&#34;channel&#34;: i, &#34;rms_dbfs&#34;: float(20 * np.log10(max(rms[i], 1e-6))),
+             &#34;peak_dbfs&#34;: float(20 * np.log10(max(peaks[i], 1e-6))),
+             &#34;clipping&#34;: bool(peaks[i] &gt;= positive_full_scale)} for i in range(block.shape[0])]</code></pre>
+</details>
+<div class="desc"><p>Per-channel normalized PCM levels, with a finite -120 dBFS silence floor.</p></div>
+</dd>
+<dt id="micarrayx.online.server.main"><code class="name flex">
+<span>def <span class="ident">main</span></span>(<span>argv=None)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def main(argv=None):
+    parser = argparse.ArgumentParser(description=&#34;Stream ALSA localization, MUSIC spectra and directional GSC audio over HTTP/SSE&#34;)
+    parser.add_argument(&#34;tf_filename&#34;, nargs=&#34;?&#34;, help=&#34;HARK transfer-function archive (.zip)&#34;)
+    parser.add_argument(&#34;--list-devices&#34;, action=&#34;store_true&#34;)
+    parser.add_argument(&#34;--host&#34;, default=&#34;127.0.0.1&#34;)
+    parser.add_argument(&#34;--port&#34;, type=int, default=8000)
+    parser.add_argument(&#34;--device&#34;, default=&#34;micarrayx_capture&#34;)
+    parser.add_argument(&#34;--sample-rate&#34;, type=int)
+    parser.add_argument(&#34;--sample-width&#34;, type=int, choices=(1, 2, 3, 4), default=2)
+    parser.add_argument(&#34;--chunk-size&#34;, type=int, default=1024)
+    parser.add_argument(&#34;--queue-size&#34;, type=int, default=64)
+    parser.add_argument(&#34;--client-queue-size&#34;, type=int, default=32)
+    parser.add_argument(&#34;--stft-win-size&#34;, type=int)
+    parser.add_argument(&#34;--stft-step&#34;, type=int, default=128)
+    parser.add_argument(&#34;--min-freq&#34;, type=float, default=300)
+    parser.add_argument(&#34;--max-freq&#34;, type=float, default=8000)
+    parser.add_argument(&#34;--music-src-num&#34;, type=int, default=2)
+    parser.add_argument(&#34;--music-win-size&#34;, type=int, default=50)
+    parser.add_argument(&#34;--music-step&#34;, type=int, default=50)
+    parser.add_argument(&#34;--music-weight-type&#34;, choices=(&#34;uniform&#34;, &#34;A&#34;), default=&#34;uniform&#34;)
+    parser.add_argument(&#34;--thresh&#34;, type=float, default=33)
+    parser.add_argument(&#34;--tracker-max-diff&#34;, &#34;--max-diff&#34;, type=float, default=10.,
+                        help=&#34;Maximum 3-D direction difference for matching a source (degrees)&#34;)
+    parser.add_argument(&#34;--tracker-min-interval&#34;, &#34;--min-interval&#34;, type=float, default=1.,
+                        help=&#34;Keep source IDs through undetected intervals up to this many seconds&#34;)
+    parser.add_argument(&#34;--gsc-mode&#34;, choices=(&#34;ds&#34;, &#34;mv&#34;), default=&#34;ds&#34;)
+    parser.add_argument(&#34;--gsc-win-size&#34;, type=int, default=50)
+    parser.add_argument(&#34;--gsc-step&#34;, type=int, default=10)
+    parser.add_argument(&#34;--no-gsc&#34;, action=&#34;store_true&#34;, help=&#34;Disable directional audio enhancement and audio events&#34;)
+    parser.add_argument(&#34;--transcription-threshold-db&#34;, type=float, default=-45.,
+                        help=&#34;Local transcription energy gate in dBFS (default: -45)&#34;)
+    parser.add_argument(&#34;--transcription-silence&#34;, type=float, default=.6,
+                        help=&#34;Quiet seconds before committing a transcription turn (default: 0.6)&#34;)
+    parser.add_argument(&#34;--transcription-max-turn&#34;, type=float, default=12.,
+                        help=&#34;Maximum transcription turn duration in seconds (default: 12)&#34;)
+    args = parser.parse_args(argv)
+    if not args.list_devices and not args.tf_filename:
+        parser.error(&#34;TF_FILE is required unless --list-devices is used&#34;)
+    if not 1 &lt;= args.port &lt;= 65535:
+        parser.error(&#34;--port must be between 1 and 65535&#34;)
+    logging.basicConfig(level=logging.INFO, format=&#34;%(asctime)s %(levelname)s %(message)s&#34;)
+    service = server = None
+    previous_sigterm = signal.getsignal(signal.SIGTERM)
+    try:
+        if args.list_devices:
+            print_devices()
+            return
+        localizer = OnlineMUSIC(read_hark_tf(args.tf_filename), sample_rate=args.sample_rate,
+                                fft_len=args.stft_win_size, stft_step=args.stft_step,
+                                min_freq=args.min_freq, max_freq=args.max_freq,
+                                src_num=args.music_src_num, music_win_size=args.music_win_size,
+                                music_step=args.music_step, weight_type=args.music_weight_type,
+                                threshold=args.thresh)
+        service = OnlineMusicService(localizer, device=args.device, sample_width=args.sample_width,
+                                     chunk_size=args.chunk_size, queue_size=args.queue_size,
+                                     client_queue_size=args.client_queue_size,
+                                     gsc_enabled=not args.no_gsc, gsc_mode=args.gsc_mode,
+                                     gsc_win_size=args.gsc_win_size, gsc_step=args.gsc_step,
+                                     tracker_max_diff=args.tracker_max_diff,
+                                     tracker_min_interval=args.tracker_min_interval,
+                                     transcription_options={&#34;threshold_db&#34;: args.transcription_threshold_db,
+                                                            &#34;silence_seconds&#34;: args.transcription_silence,
+                                                            &#34;max_seconds&#34;: args.transcription_max_turn})
+        server = MusicHTTPServer((args.host, args.port), service)
+        def terminate(signum, frame):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGTERM, terminate)
+        service.start()
+        LOGGER.info(&#34;MUSIC server: http://%s:%s (SSE: /api/events)&#34;, args.host, args.port)
+        server.serve_forever(poll_interval=0.2)
+    except KeyboardInterrupt:
+        LOGGER.info(&#34;Stopping MUSIC server&#34;)
+    except (OSError, ValueError, RuntimeError) as exc:
+        parser.exit(1, f&#34;{parser.prog}: {exc}\n&#34;)
+    finally:
+        if service is not None:
+            service.stop()
+        if server is not None:
+            server.server_close()
+        signal.signal(signal.SIGTERM, previous_sigterm)</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+</dl>
+</section>
+<section>
+<h2 class="section-title" id="header-classes">Classes</h2>
+<dl>
+<dt id="micarrayx.online.server.MusicHTTPServer"><code class="flex name class">
+<span>class <span class="ident">MusicHTTPServer</span></span>
+<span>(</span><span>address, service, *, heartbeat_seconds=5)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class MusicHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, address, service, *, heartbeat_seconds=5):
+        self.service = service
+        self.heartbeat_seconds = heartbeat_seconds
+        super().__init__(address, MusicRequestHandler)</code></pre>
+</details>
+<div class="desc"><p>Mix-in class to handle each request in a new thread.</p>
+<p>Constructor.
+May be extended, do not override.</p></div>
+<h3>Ancestors</h3>
+<ul class="hlist">
+<li>http.server.ThreadingHTTPServer</li>
+<li>socketserver.ThreadingMixIn</li>
+<li>http.server.HTTPServer</li>
+<li>socketserver.TCPServer</li>
+<li>socketserver.BaseServer</li>
+</ul>
+<h3>Class variables</h3>
+<dl>
+<dt id="micarrayx.online.server.MusicHTTPServer.allow_reuse_address"><code class="name">var <span class="ident">allow_reuse_address</span></code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.server.MusicHTTPServer.daemon_threads"><code class="name">var <span class="ident">daemon_threads</span></code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+</dl>
+</dd>
+<dt id="micarrayx.online.server.MusicRequestHandler"><code class="flex name class">
+<span>class <span class="ident">MusicRequestHandler</span></span>
+<span>(</span><span>request, client_address, server)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class MusicRequestHandler(BaseHTTPRequestHandler):
+    protocol_version = &#34;HTTP/1.1&#34;
+
+    def _headers(self, code, content_type):
+        self.send_response(code)
+        self.send_header(&#34;Content-Type&#34;, content_type)
+        self.send_header(&#34;Access-Control-Allow-Origin&#34;, &#34;*&#34;)
+        self.send_header(&#34;Access-Control-Allow-Methods&#34;, &#34;GET, PATCH, OPTIONS&#34;)
+        self.send_header(&#34;Access-Control-Allow-Headers&#34;, &#34;Content-Type&#34;)
+        self.send_header(&#34;Cache-Control&#34;, &#34;no-store&#34;)
+
+    def _json(self, code, value):
+        data = json.dumps(value, ensure_ascii=False, allow_nan=False).encode(&#34;utf-8&#34;)
+        self._headers(code, &#34;application/json; charset=utf-8&#34;)
+        self.send_header(&#34;Content-Length&#34;, str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_OPTIONS(self):
+        self._headers(204, &#34;text/plain&#34;)
+        self.send_header(&#34;Content-Length&#34;, &#34;0&#34;)
+        self.end_headers()
+
+    def do_PATCH(self):
+        path = urlsplit(self.path).path
+        if path not in (&#34;/api/config&#34;, &#34;/api/transcription&#34;):
+            self.close_connection = True
+            self._json(404, {&#34;error&#34;: &#34;Not found&#34;})
+            return
+        try:
+            length = int(self.headers.get(&#34;Content-Length&#34;, &#34;-1&#34;))
+        except ValueError:
+            length = -1
+        if not 0 &lt;= length &lt;= 16384:
+            self.close_connection = True
+            self._json(413 if length &gt; 16384 else 411,
+                       {&#34;error&#34;: &#34;A Content-Length between 0 and 16384 bytes is required&#34;})
+            return
+        if self.headers.get_content_type() != &#34;application/json&#34;:
+            self.close_connection = True
+            self._json(415, {&#34;error&#34;: &#34;Content-Type must be application/json&#34;})
+            return
+        try:
+            self.connection.settimeout(5)
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError(&#34;Incomplete JSON body&#34;)
+            changes = json.loads(raw.decode(&#34;utf-8&#34;))
+            update = (self.server.service.update_transcription if path == &#34;/api/transcription&#34;
+                      else self.server.service.update_parameters)
+            updated = update(changes)
+        except (ValueError, UnicodeDecodeError) as exc:
+            self._json(400, {&#34;error&#34;: str(exc)})
+        except (TimeoutError, OSError):
+            self.close_connection = True
+        else:
+            self._json(200, updated)
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        service = self.server.service
+        if path == &#34;/api/events&#34;:
+            self._events()
+        elif path == &#34;/api/config&#34;:
+            self._json(200, service.configuration())
+        elif path == &#34;/api/transcription&#34;:
+            self._json(200, service.transcriber.snapshot())
+        elif path in (&#34;/api/status&#34;, &#34;/health&#34;):
+            status = service.status()
+            self._json(503 if path == &#34;/health&#34; and status[&#34;state&#34;] == &#34;error&#34; else 200, status)
+        elif path == &#34;/&#34;:
+            self._json(200, {&#34;name&#34;: &#34;MicArrayX online MUSIC&#34;, &#34;events&#34;: &#34;/api/events&#34;,
+                             &#34;frontend&#34;: &#34;Start visualize/run.sh to open the React UI&#34;})
+        else:
+            self._json(404, {&#34;error&#34;: &#34;Not found&#34;})
+
+    def _events(self):
+        service = self.server.service
+        queue, initial = service.subscribe()
+        try:
+            self.connection.settimeout(10)
+            self._headers(200, &#34;text/event-stream; charset=utf-8&#34;)
+            self.send_header(&#34;X-Accel-Buffering&#34;, &#34;no&#34;)
+            self.end_headers()
+            self.wfile.write(b&#34;retry: 1500\n\n&#34;)
+            for event, payload in initial:
+                self._write_event(event, json.dumps(payload, ensure_ascii=False, allow_nan=False))
+            self.wfile.flush()
+            while not (service.stopping.is_set() and service.finished.is_set() and queue.empty()):
+                try:
+                    event, data = queue.get(timeout=self.server.heartbeat_seconds)
+                except Empty:
+                    self.wfile.write(b&#34;: heartbeat\n\n&#34;)
+                else:
+                    self._write_event(event, data)
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+            pass
+        finally:
+            self.close_connection = True
+            service.unsubscribe(queue)
+
+    def _write_event(self, event, data):
+        self.wfile.write(f&#34;event: {event}\ndata: {data}\n\n&#34;.encode(&#34;utf-8&#34;))
+
+    def log_message(self, message, *args):
+        LOGGER.info(&#34;%s %s&#34;, self.address_string(), message % args)</code></pre>
+</details>
+<div class="desc"><p>HTTP request handler base class.</p>
+<p>The following explanation of HTTP serves to guide you through the
+code as well as to expose any misunderstandings I may have about
+HTTP (so you don't need to read the code to figure out I'm wrong
+:-).</p>
+<p>HTTP (HyperText Transfer Protocol) is an extensible protocol on
+top of a reliable stream transport (e.g. TCP/IP).
+The protocol
+recognizes three parts to a request:</p>
+<ol>
+<li>One line identifying the request type and path</li>
+<li>An optional set of RFC-822-style headers</li>
+<li>An optional data part</li>
+</ol>
+<p>The headers and data are separated by a blank line.</p>
+<p>The first line of the request has the form</p>
+<p><command> <path> <version></p>
+<p>where <command> is a (case-sensitive) keyword such as GET or POST,
+<path> is a string containing path information for the request,
+and <version> should be the string "HTTP/1.0" or "HTTP/1.1".
+<path> is encoded using the URL encoding scheme (using %xx to signify
+the ASCII character with hex code xx).</p>
+<p>The specification specifies that lines are separated by CRLF but
+for compatibility with the widest range of clients recommends
+servers also handle LF.
+Similarly, whitespace in the request line
+is treated sensibly (allowing multiple spaces between components
+and allowing trailing whitespace).</p>
+<p>Similarly, for output, lines ought to be separated by CRLF pairs
+but most clients grok LF characters just fine.</p>
+<p>If the first line of the request has the form</p>
+<p><command> <path></p>
+<p>(i.e. <version> is left out) then this is assumed to be an HTTP
+0.9 request; this form has no optional headers and data part and
+the reply consists of just the data.</p>
+<p>The reply form of the HTTP 1.x protocol again has three parts:</p>
+<ol>
+<li>One line giving the response code</li>
+<li>An optional set of RFC-822-style headers</li>
+<li>The data</li>
+</ol>
+<p>Again, the headers and data are separated by a blank line.</p>
+<p>The response code line has the form</p>
+<p><version> <responsecode> <responsestring></p>
+<p>where <version> is the protocol version ("HTTP/1.0" or "HTTP/1.1"),
+<responsecode> is a 3-digit response code indicating success or
+failure of the request, and <responsestring> is an optional
+human-readable string explaining what the response code means.</p>
+<p>This server parses the request and the headers, and then calls a
+function specific to the request type (<command>).
+Specifically,
+a request SPAM will be handled by a method do_SPAM().
+If no
+such method exists the server sends an error response to the
+client.
+If it exists, it is called with no arguments:</p>
+<p>do_SPAM()</p>
+<p>Note that the request name is case sensitive (i.e. SPAM and spam
+are different requests).</p>
+<p>The various request details are stored in instance variables:</p>
+<ul>
+<li>
+<p>client_address is the client IP address in the form (host,
+port);</p>
+</li>
+<li>
+<p>command, path and version are the broken-down request line;</p>
+</li>
+<li>
+<p>headers is an instance of email.message.Message (or a derived
+class) containing the header information;</p>
+</li>
+<li>
+<p>rfile is a file object open for reading positioned at the
+start of the optional input data part;</p>
+</li>
+<li>
+<p>wfile is a file object open for writing.</p>
+</li>
+</ul>
+<p>IT IS IMPORTANT TO ADHERE TO THE PROTOCOL FOR WRITING!</p>
+<p>The first thing to be written must be the response line.
+Then
+follow 0 or more header lines, then a blank line, and then the
+actual data (if any).
+The meaning of the header lines depends on
+the command executed by the server; in most cases, when data is
+returned, there should be at least one header line of the form</p>
+<p>Content-type: <type>/<subtype></p>
+<p>where <type> and <subtype> should be registered MIME types,
+e.g. "text/html" or "text/plain".</p></div>
+<h3>Ancestors</h3>
+<ul class="hlist">
+<li>http.server.BaseHTTPRequestHandler</li>
+<li>socketserver.StreamRequestHandler</li>
+<li>socketserver.BaseRequestHandler</li>
+</ul>
+<h3>Class variables</h3>
+<dl>
+<dt id="micarrayx.online.server.MusicRequestHandler.protocol_version"><code class="name">var <span class="ident">protocol_version</span></code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+</dl>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.server.MusicRequestHandler.do_GET"><code class="name flex">
+<span>def <span class="ident">do_GET</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def do_GET(self):
+    path = urlsplit(self.path).path
+    service = self.server.service
+    if path == &#34;/api/events&#34;:
+        self._events()
+    elif path == &#34;/api/config&#34;:
+        self._json(200, service.configuration())
+    elif path == &#34;/api/transcription&#34;:
+        self._json(200, service.transcriber.snapshot())
+    elif path in (&#34;/api/status&#34;, &#34;/health&#34;):
+        status = service.status()
+        self._json(503 if path == &#34;/health&#34; and status[&#34;state&#34;] == &#34;error&#34; else 200, status)
+    elif path == &#34;/&#34;:
+        self._json(200, {&#34;name&#34;: &#34;MicArrayX online MUSIC&#34;, &#34;events&#34;: &#34;/api/events&#34;,
+                         &#34;frontend&#34;: &#34;Start visualize/run.sh to open the React UI&#34;})
+    else:
+        self._json(404, {&#34;error&#34;: &#34;Not found&#34;})</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.server.MusicRequestHandler.do_OPTIONS"><code class="name flex">
+<span>def <span class="ident">do_OPTIONS</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def do_OPTIONS(self):
+    self._headers(204, &#34;text/plain&#34;)
+    self.send_header(&#34;Content-Length&#34;, &#34;0&#34;)
+    self.end_headers()</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.server.MusicRequestHandler.do_PATCH"><code class="name flex">
+<span>def <span class="ident">do_PATCH</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def do_PATCH(self):
+    path = urlsplit(self.path).path
+    if path not in (&#34;/api/config&#34;, &#34;/api/transcription&#34;):
+        self.close_connection = True
+        self._json(404, {&#34;error&#34;: &#34;Not found&#34;})
+        return
+    try:
+        length = int(self.headers.get(&#34;Content-Length&#34;, &#34;-1&#34;))
+    except ValueError:
+        length = -1
+    if not 0 &lt;= length &lt;= 16384:
+        self.close_connection = True
+        self._json(413 if length &gt; 16384 else 411,
+                   {&#34;error&#34;: &#34;A Content-Length between 0 and 16384 bytes is required&#34;})
+        return
+    if self.headers.get_content_type() != &#34;application/json&#34;:
+        self.close_connection = True
+        self._json(415, {&#34;error&#34;: &#34;Content-Type must be application/json&#34;})
+        return
+    try:
+        self.connection.settimeout(5)
+        raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise ValueError(&#34;Incomplete JSON body&#34;)
+        changes = json.loads(raw.decode(&#34;utf-8&#34;))
+        update = (self.server.service.update_transcription if path == &#34;/api/transcription&#34;
+                  else self.server.service.update_parameters)
+        updated = update(changes)
+    except (ValueError, UnicodeDecodeError) as exc:
+        self._json(400, {&#34;error&#34;: str(exc)})
+    except (TimeoutError, OSError):
+        self.close_connection = True
+    else:
+        self._json(200, updated)</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.server.MusicRequestHandler.log_message"><code class="name flex">
+<span>def <span class="ident">log_message</span></span>(<span>self, message, *args)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def log_message(self, message, *args):
+    LOGGER.info(&#34;%s %s&#34;, self.address_string(), message % args)</code></pre>
+</details>
+<div class="desc"><p>Log an arbitrary message.</p>
+<p>This is used by all other logging functions.
+Override
+it if you have specific logging wishes.</p>
+<p>The first argument, FORMAT, is a format string for the
+message to be logged.
+If the format string contains
+any % escapes requiring parameters, they should be
+specified as subsequent arguments (it's just like
+printf!).</p>
+<p>The client ip and current date/time are prefixed to
+every message.</p>
+<p>Unicode control characters are replaced with escaped hex
+before writing the output to stderr.</p></div>
+</dd>
+</dl>
+</dd>
+<dt id="micarrayx.online.server.OnlineMusicService"><code class="flex name class">
+<span>class <span class="ident">OnlineMusicService</span></span>
+<span>(</span><span>localizer,<br>*,<br>device='micarrayx_capture',<br>sample_width=2,<br>chunk_size=1024,<br>queue_size=64,<br>client_queue_size=32,<br>capture_factory=None,<br>gsc_enabled=True,<br>gsc_mode='ds',<br>gsc_win_size=50,<br>gsc_step=10,<br>tracker_max_diff=10.0,<br>tracker_min_interval=1.0,<br>transcription_options=None)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class OnlineMusicService:
+    &#34;&#34;&#34;Own the audio worker and bounded queues for any number of SSE viewers.
+
+    Slow viewers lose old outgoing events, never capture/processing samples.
+    Frame and per-direction audio sequence numbers expose transport gaps.
+    capture_factory is injectable for tests and alternate streaming inputs.
+    &#34;&#34;&#34;
+
+    def __init__(self, localizer, *, device=&#34;micarrayx_capture&#34;, sample_width=2,
+                 chunk_size=1024, queue_size=64, client_queue_size=32, capture_factory=None,
+                 gsc_enabled=True, gsc_mode=&#34;ds&#34;, gsc_win_size=50, gsc_step=10,
+                 tracker_max_diff=10., tracker_min_interval=1.,
+                 transcription_options=None):
+        if not isinstance(client_queue_size, int) or client_queue_size &lt; 1:
+            raise ValueError(&#34;client_queue_size must be a positive integer&#34;)
+        self.localizer = localizer
+        self.tracker = SourceTracker(max_diff=tracker_max_diff, min_interval=tracker_min_interval)
+        self.enhancer = (DirectionalGSCBank(
+            localizer.tf_config, max_sources=localizer.src_num, mode=gsc_mode,
+            sample_rate=localizer.sample_rate, fft_len=localizer.fft_len,
+            stft_step=localizer.stft_step, filter_win_size=gsc_win_size,
+            filter_step=gsc_step) if gsc_enabled else None)
+        self.capture_options = dict(device=device, channels=localizer.channels,
+                                    sample_rate=localizer.sample_rate, sample_width=sample_width,
+                                    chunk_size=chunk_size, queue_size=queue_size)
+        self.capture_factory = capture_factory or PyAudioCapture
+        self.client_queue_size = client_queue_size
+        self.stream_id = str(uuid.uuid4())
+        self._lock = threading.RLock()
+        self._processing_lock = threading.RLock()
+        self.transcriber = SourceTranscriber(self.stream_id, self._publish, self._lock,
+                                             enabled=gsc_enabled, **(transcription_options or {}))
+        self._subscribers = set()
+        self._thread = None
+        self.stopping = threading.Event()
+        self.finished = threading.Event()
+        self._state = &#34;starting&#34;
+        self._error = None
+        self._sequence = 0
+        self._latest = None
+        self._latest_audio = {}
+        self._started_at = None
+        directions = []
+        for key, entry in localizer.tf_config[&#34;tf&#34;].items():
+            x, y, z = map(float, entry[&#34;position&#34;])
+            directions.append({&#34;id&#34;: int(key), &#34;position&#34;: [x, y, z],
+                               &#34;azimuth_deg&#34;: math.degrees(math.atan2(y, x)),
+                               &#34;elevation_deg&#34;: math.degrees(math.atan2(z, math.hypot(x, y)))})
+        self.config = {
+            &#34;protocol_version&#34;: 3, &#34;stream_id&#34;: self.stream_id, &#34;device&#34;: str(device),
+            &#34;config_revision&#34;: 0,
+            &#34;parameters&#34;: {&#34;min_freq&#34;: localizer.min_freq, &#34;max_freq&#34;: localizer.max_freq,
+                           &#34;music_src_num&#34;: localizer.src_num, &#34;thresh&#34;: localizer.threshold,
+                           &#34;max_diff_deg&#34;: self.tracker.max_diff,
+                           &#34;min_interval_seconds&#34;: self.tracker.min_interval},
+            &#34;channels&#34;: localizer.channels, &#34;sample_rate&#34;: localizer.sample_rate,
+            &#34;sample_width&#34;: sample_width, &#34;fft_len&#34;: localizer.fft_len,
+            &#34;stft_step&#34;: localizer.stft_step, &#34;music_win_size&#34;: localizer.music_win_size,
+            &#34;music_step&#34;: localizer.music_step, &#34;src_num&#34;: localizer.src_num,
+            &#34;threshold_db&#34;: localizer.threshold, &#34;weight_type&#34;: localizer.weight_type,
+            &#34;min_freq&#34;: localizer.min_bin * localizer.df,
+            &#34;max_freq_exclusive&#34;: localizer.max_bin * localizer.df,
+            &#34;update_interval_seconds&#34;: localizer.music_step * localizer.stft_step / localizer.sample_rate,
+            &#34;directions&#34;: directions,
+            &#34;tracker&#34;: {&#34;max_diff_deg&#34;: self.tracker.max_diff,
+                        &#34;min_interval_seconds&#34;: self.tracker.min_interval,
+                        &#34;angular_distance&#34;: &#34;3d&#34;, &#34;silence_basis&#34;: &#34;missing_localization&#34;},
+            &#34;gsc&#34;: {&#34;enabled&#34;: bool(gsc_enabled), &#34;mode&#34;: gsc_mode,
+                    &#34;filter_win_size&#34;: gsc_win_size, &#34;filter_step&#34;: gsc_step,
+                    &#34;encoding&#34;: &#34;pcm_s16le&#34;, &#34;channels&#34;: 1,
+                    &#34;latency_samples&#34;: self.enhancer.latency_samples if self.enhancer else 0,
+                    &#34;pre_roll_samples&#34;: self.enhancer.history_samples if self.enhancer else 0},
+            &#34;transcription&#34;: self.transcriber.capability(),
+        }
+
+    def update_transcription(self, changes):
+        &#34;&#34;&#34;Enable/disable a live source&#39;s transcription, shared by all viewers.&#34;&#34;&#34;
+        if not isinstance(changes, dict) or set(changes) != {&#34;stream_id&#34;, &#34;audio_stream_id&#34;, &#34;enabled&#34;}:
+            raise ValueError(&#34;Supply stream_id, audio_stream_id and enabled&#34;)
+        if changes[&#34;stream_id&#34;] != self.stream_id:
+            raise ValueError(&#34;The audio server has restarted; reconnect before enabling transcription&#34;)
+        key, enabled = changes[&#34;audio_stream_id&#34;], changes[&#34;enabled&#34;]
+        if not isinstance(key, str) or not key or len(key) &gt; 128 or not isinstance(enabled, bool):
+            raise ValueError(&#34;audio_stream_id must be a string and enabled must be a boolean&#34;)
+        with self._processing_lock:
+            if enabled and self._state != &#34;running&#34;:
+                raise ValueError(&#34;Audio capture is not running&#34;)
+            targets = self.enhancer.targets if self.enhancer else []
+            target = next((item for item in targets if item[&#34;audio_stream_id&#34;] == key), None)
+            if enabled and target is None:
+                raise ValueError(&#34;This enhanced source is no longer active&#34;)
+            if target:
+                target = {**target, &#34;sample_rate&#34;: self.localizer.sample_rate}
+            return self.transcriber.select(key, enabled, target)
+
+    def configuration(self):
+        &#34;&#34;&#34;Return the current immutable-by-replacement configuration snapshot.&#34;&#34;&#34;
+        with self._lock:
+            return self.config
+
+    def update_parameters(self, changes):
+        &#34;&#34;&#34;Apply an atomic patch between input blocks and notify all viewers.
+
+        No device, STFT, GSC or tracker clock is restarted. Lock ordering is
+        processing first, publication second; HTTP status reads remain cheap.
+        &#34;&#34;&#34;
+        if not isinstance(changes, dict) or not changes:
+            raise ValueError(&#34;Supply a nonempty JSON object of parameters&#34;)
+        normalized = {}
+        allowed = {&#34;min_freq&#34;, &#34;max_freq&#34;, &#34;music_src_num&#34;, &#34;thresh&#34;,
+                   &#34;max_diff_deg&#34;, &#34;min_interval_seconds&#34;}
+        for key, value in changes.items():
+            if not isinstance(key, str):
+                raise ValueError(&#34;Parameter names must be strings&#34;)
+            name = key.replace(&#34;-&#34;, &#34;_&#34;)
+            if name not in allowed or name in normalized:
+                raise ValueError(f&#34;Unknown or duplicate parameter: {key}&#34;)
+            try:
+                finite = math.isfinite(value)
+            except (TypeError, OverflowError):
+                finite = False
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not finite:
+                raise ValueError(f&#34;{key} must be a finite number&#34;)
+            normalized[name] = value
+        with self._processing_lock:
+            current = self.configuration()
+            parameters = {**current[&#34;parameters&#34;], **normalized}
+            localizer = self.localizer
+            low, high = localizer.validate_parameters(
+                min_freq=parameters[&#34;min_freq&#34;], max_freq=parameters[&#34;max_freq&#34;],
+                src_num=parameters[&#34;music_src_num&#34;], threshold=parameters[&#34;thresh&#34;])
+            validated_tracker = SourceTracker(max_diff=parameters[&#34;max_diff_deg&#34;],
+                                               min_interval=parameters[&#34;min_interval_seconds&#34;])
+            if parameters == current[&#34;parameters&#34;]:
+                return current
+            # All validation finishes before any live state is changed.
+            localizer.configure(min_freq=parameters[&#34;min_freq&#34;], max_freq=parameters[&#34;max_freq&#34;],
+                                src_num=parameters[&#34;music_src_num&#34;], threshold=parameters[&#34;thresh&#34;])
+            self.tracker.configure(max_diff=validated_tracker.max_diff,
+                                   min_interval=validated_tracker.min_interval)
+            if self.enhancer:
+                self.enhancer.max_sources = localizer.src_num
+            parameters = {key: int(value) if key == &#34;music_src_num&#34; else float(value)
+                          for key, value in parameters.items()}
+            updated = {**current, &#34;config_revision&#34;: current[&#34;config_revision&#34;] + 1,
+                       &#34;parameters&#34;: parameters, &#34;src_num&#34;: localizer.src_num,
+                       &#34;threshold_db&#34;: localizer.threshold, &#34;min_freq&#34;: low * localizer.df,
+                       &#34;max_freq_exclusive&#34;: high * localizer.df,
+                       &#34;tracker&#34;: {**current[&#34;tracker&#34;], &#34;max_diff_deg&#34;: self.tracker.max_diff,
+                                   &#34;min_interval_seconds&#34;: self.tracker.min_interval}}
+            with self._lock:
+                self.config = updated
+                self._publish(&#34;config&#34;, updated)
+            return updated
+
+    def status(self):
+        with self._lock:
+            return {&#34;stream_id&#34;: self.stream_id, &#34;state&#34;: self._state, &#34;error&#34;: self._error,
+                    &#34;sequence&#34;: self._sequence, &#34;clients&#34;: len(self._subscribers),
+                    &#34;started_at&#34;: self._started_at}
+
+    def _publish(self, event, payload):
+        # Serialize once, outside the audio callback, for all connected clients.
+        message = (event, json.dumps(payload, ensure_ascii=False, allow_nan=False))
+        with self._lock:
+            for queue in self._subscribers:
+                try:
+                    queue.put_nowait(message)
+                except Full:
+                    try:
+                        queue.get_nowait()
+                    except Empty:
+                        pass
+                    queue.put_nowait(message)
+
+    def _set_state(self, state, error=None):
+        with self._lock:
+            self._state, self._error = state, error
+            self._publish(&#34;status&#34;, self.status())
+
+    def subscribe(self):
+        &#34;&#34;&#34;Return a queue and an atomic initial snapshot for a new viewer.&#34;&#34;&#34;
+        with self._lock:
+            queue = Queue(maxsize=self.client_queue_size)
+            self._subscribers.add(queue)
+            initial = [(&#34;config&#34;, self.config), (&#34;status&#34;, self.status())]
+            if self._latest is not None:
+                initial.append((&#34;frame&#34;, self._latest))
+                initial.extend((&#34;audio&#34;, packet) for packet in self._latest_audio.values())
+            initial.append((&#34;transcription&#34;, self.transcriber.snapshot()))
+            return queue, initial
+
+    def unsubscribe(self, queue):
+        with self._lock:
+            self._subscribers.discard(queue)
+
+    def start(self):
+        with self._lock:
+            if self._thread is not None:
+                raise RuntimeError(&#34;The audio service can only be started once&#34;)
+            self._thread = threading.Thread(target=self._run, name=&#34;micarrayx-audio&#34;, daemon=True)
+            self._thread.start()
+
+    def _publish_audio(self, packets):
+        for packet in packets:
+            payload = {**packet, &#34;stream_id&#34;: self.stream_id, &#34;published_at&#34;: time.time(),
+                       &#34;config_revision&#34;: self.config[&#34;config_revision&#34;]}
+            with self._lock:
+                self._latest_audio[packet[&#34;source_id&#34;]] = payload
+                self._publish(&#34;audio&#34;, payload)
+            self.transcriber.feed(payload)
+
+    def _run(self):
+        try:
+            with self.capture_factory(**self.capture_options) as capture:
+                with self._lock:
+                    self._started_at = datetime.now(timezone.utc).isoformat()
+                self._set_state(&#34;running&#34;)
+                for block in capture:
+                    if self.stopping.is_set():
+                        break
+                    with self._processing_lock:
+                        self._process_block(block)
+            with self._processing_lock:
+                if self.enhancer:
+                    self._publish_audio(self.enhancer.flush())
+            self._set_state(&#34;stopped&#34;)
+        except Exception as exc:
+            LOGGER.exception(&#34;Audio processing failed&#34;)
+            self._set_state(&#34;error&#34;, str(exc))
+        finally:
+            self.transcriber.finish()
+            self.finished.set()
+
+    def _process_block(self, block):
+        started = time.perf_counter()
+        results = self.localizer.process(block)
+        music_ms = (time.perf_counter() - started) * 1000
+        levels = channel_levels(block, sample_width=self.capture_options[&#34;sample_width&#34;])
+        # A capture block may contain several MUSIC windows. Advance
+        # GSC only as far as each result before changing its targets.
+        block_start = self.enhancer.input_samples if self.enhancer else 0
+        offset = 0
+        for result in results:
+            tracked = self.tracker.process(result)
+            gsc_started = time.perf_counter()
+            initial_audio = []
+            if self.enhancer:
+                end = result.sample_end - block_start
+                self._publish_audio(self.enhancer.feed(block[:, offset:end]))
+                offset = end
+                ended, initial_audio = self.enhancer.set_targets(tracked)
+                self._publish_audio(ended)
+            gsc_ms = (time.perf_counter() - gsc_started) * 1000
+            with self._lock:
+                self._sequence += 1
+                frame = {&#34;stream_id&#34;: self.stream_id, &#34;sequence&#34;: self._sequence,
+                         &#34;config_revision&#34;: self.config[&#34;config_revision&#34;],
+                         &#34;transcription_revision&#34;: self.transcriber.revision,
+                         &#34;published_at&#34;: time.time(), &#34;result&#34;: tracked.to_dict(include_spectrum=True),
+                         &#34;levels&#34;: levels, &#34;processing_ms&#34;: music_ms / len(results),
+                         &#34;gsc_processing_ms&#34;: gsc_ms,
+                         &#34;enhanced_sources&#34;: self.enhancer.targets if self.enhancer else []}
+                self._latest = frame
+                active = {source[&#34;source_id&#34;] for source in frame[&#34;enhanced_sources&#34;]}
+                self._latest_audio = {key: packet for key, packet in self._latest_audio.items()
+                                      if key in active}
+                self._publish(&#34;frame&#34;, frame)
+            self._publish_audio(initial_audio)
+        if self.enhancer:
+            self._publish_audio(self.enhancer.feed(block[:, offset:]))
+
+    def stop(self):
+        self.stopping.set()
+        self.transcriber.finish()
+        if self._thread is not None:
+            self._thread.join(timeout=10)
+            if self._thread.is_alive():
+                LOGGER.warning(&#34;Audio worker has not stopped yet&#34;)
+        else:
+            self.finished.set()</code></pre>
+</details>
+<div class="desc"><p>Own the audio worker and bounded queues for any number of SSE viewers.</p>
+<p>Slow viewers lose old outgoing events, never capture/processing samples.
+Frame and per-direction audio sequence numbers expose transport gaps.
+capture_factory is injectable for tests and alternate streaming inputs.</p></div>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.server.OnlineMusicService.configuration"><code class="name flex">
+<span>def <span class="ident">configuration</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def configuration(self):
+    &#34;&#34;&#34;Return the current immutable-by-replacement configuration snapshot.&#34;&#34;&#34;
+    with self._lock:
+        return self.config</code></pre>
+</details>
+<div class="desc"><p>Return the current immutable-by-replacement configuration snapshot.</p></div>
+</dd>
+<dt id="micarrayx.online.server.OnlineMusicService.start"><code class="name flex">
+<span>def <span class="ident">start</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def start(self):
+    with self._lock:
+        if self._thread is not None:
+            raise RuntimeError(&#34;The audio service can only be started once&#34;)
+        self._thread = threading.Thread(target=self._run, name=&#34;micarrayx-audio&#34;, daemon=True)
+        self._thread.start()</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.server.OnlineMusicService.status"><code class="name flex">
+<span>def <span class="ident">status</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def status(self):
+    with self._lock:
+        return {&#34;stream_id&#34;: self.stream_id, &#34;state&#34;: self._state, &#34;error&#34;: self._error,
+                &#34;sequence&#34;: self._sequence, &#34;clients&#34;: len(self._subscribers),
+                &#34;started_at&#34;: self._started_at}</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.server.OnlineMusicService.stop"><code class="name flex">
+<span>def <span class="ident">stop</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def stop(self):
+    self.stopping.set()
+    self.transcriber.finish()
+    if self._thread is not None:
+        self._thread.join(timeout=10)
+        if self._thread.is_alive():
+            LOGGER.warning(&#34;Audio worker has not stopped yet&#34;)
+    else:
+        self.finished.set()</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.server.OnlineMusicService.subscribe"><code class="name flex">
+<span>def <span class="ident">subscribe</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def subscribe(self):
+    &#34;&#34;&#34;Return a queue and an atomic initial snapshot for a new viewer.&#34;&#34;&#34;
+    with self._lock:
+        queue = Queue(maxsize=self.client_queue_size)
+        self._subscribers.add(queue)
+        initial = [(&#34;config&#34;, self.config), (&#34;status&#34;, self.status())]
+        if self._latest is not None:
+            initial.append((&#34;frame&#34;, self._latest))
+            initial.extend((&#34;audio&#34;, packet) for packet in self._latest_audio.values())
+        initial.append((&#34;transcription&#34;, self.transcriber.snapshot()))
+        return queue, initial</code></pre>
+</details>
+<div class="desc"><p>Return a queue and an atomic initial snapshot for a new viewer.</p></div>
+</dd>
+<dt id="micarrayx.online.server.OnlineMusicService.unsubscribe"><code class="name flex">
+<span>def <span class="ident">unsubscribe</span></span>(<span>self, queue)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def unsubscribe(self, queue):
+    with self._lock:
+        self._subscribers.discard(queue)</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.server.OnlineMusicService.update_parameters"><code class="name flex">
+<span>def <span class="ident">update_parameters</span></span>(<span>self, changes)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def update_parameters(self, changes):
+    &#34;&#34;&#34;Apply an atomic patch between input blocks and notify all viewers.
+
+    No device, STFT, GSC or tracker clock is restarted. Lock ordering is
+    processing first, publication second; HTTP status reads remain cheap.
+    &#34;&#34;&#34;
+    if not isinstance(changes, dict) or not changes:
+        raise ValueError(&#34;Supply a nonempty JSON object of parameters&#34;)
+    normalized = {}
+    allowed = {&#34;min_freq&#34;, &#34;max_freq&#34;, &#34;music_src_num&#34;, &#34;thresh&#34;,
+               &#34;max_diff_deg&#34;, &#34;min_interval_seconds&#34;}
+    for key, value in changes.items():
+        if not isinstance(key, str):
+            raise ValueError(&#34;Parameter names must be strings&#34;)
+        name = key.replace(&#34;-&#34;, &#34;_&#34;)
+        if name not in allowed or name in normalized:
+            raise ValueError(f&#34;Unknown or duplicate parameter: {key}&#34;)
+        try:
+            finite = math.isfinite(value)
+        except (TypeError, OverflowError):
+            finite = False
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not finite:
+            raise ValueError(f&#34;{key} must be a finite number&#34;)
+        normalized[name] = value
+    with self._processing_lock:
+        current = self.configuration()
+        parameters = {**current[&#34;parameters&#34;], **normalized}
+        localizer = self.localizer
+        low, high = localizer.validate_parameters(
+            min_freq=parameters[&#34;min_freq&#34;], max_freq=parameters[&#34;max_freq&#34;],
+            src_num=parameters[&#34;music_src_num&#34;], threshold=parameters[&#34;thresh&#34;])
+        validated_tracker = SourceTracker(max_diff=parameters[&#34;max_diff_deg&#34;],
+                                           min_interval=parameters[&#34;min_interval_seconds&#34;])
+        if parameters == current[&#34;parameters&#34;]:
+            return current
+        # All validation finishes before any live state is changed.
+        localizer.configure(min_freq=parameters[&#34;min_freq&#34;], max_freq=parameters[&#34;max_freq&#34;],
+                            src_num=parameters[&#34;music_src_num&#34;], threshold=parameters[&#34;thresh&#34;])
+        self.tracker.configure(max_diff=validated_tracker.max_diff,
+                               min_interval=validated_tracker.min_interval)
+        if self.enhancer:
+            self.enhancer.max_sources = localizer.src_num
+        parameters = {key: int(value) if key == &#34;music_src_num&#34; else float(value)
+                      for key, value in parameters.items()}
+        updated = {**current, &#34;config_revision&#34;: current[&#34;config_revision&#34;] + 1,
+                   &#34;parameters&#34;: parameters, &#34;src_num&#34;: localizer.src_num,
+                   &#34;threshold_db&#34;: localizer.threshold, &#34;min_freq&#34;: low * localizer.df,
+                   &#34;max_freq_exclusive&#34;: high * localizer.df,
+                   &#34;tracker&#34;: {**current[&#34;tracker&#34;], &#34;max_diff_deg&#34;: self.tracker.max_diff,
+                               &#34;min_interval_seconds&#34;: self.tracker.min_interval}}
+        with self._lock:
+            self.config = updated
+            self._publish(&#34;config&#34;, updated)
+        return updated</code></pre>
+</details>
+<div class="desc"><p>Apply an atomic patch between input blocks and notify all viewers.</p>
+<p>No device, STFT, GSC or tracker clock is restarted. Lock ordering is
+processing first, publication second; HTTP status reads remain cheap.</p></div>
+</dd>
+<dt id="micarrayx.online.server.OnlineMusicService.update_transcription"><code class="name flex">
+<span>def <span class="ident">update_transcription</span></span>(<span>self, changes)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def update_transcription(self, changes):
+    &#34;&#34;&#34;Enable/disable a live source&#39;s transcription, shared by all viewers.&#34;&#34;&#34;
+    if not isinstance(changes, dict) or set(changes) != {&#34;stream_id&#34;, &#34;audio_stream_id&#34;, &#34;enabled&#34;}:
+        raise ValueError(&#34;Supply stream_id, audio_stream_id and enabled&#34;)
+    if changes[&#34;stream_id&#34;] != self.stream_id:
+        raise ValueError(&#34;The audio server has restarted; reconnect before enabling transcription&#34;)
+    key, enabled = changes[&#34;audio_stream_id&#34;], changes[&#34;enabled&#34;]
+    if not isinstance(key, str) or not key or len(key) &gt; 128 or not isinstance(enabled, bool):
+        raise ValueError(&#34;audio_stream_id must be a string and enabled must be a boolean&#34;)
+    with self._processing_lock:
+        if enabled and self._state != &#34;running&#34;:
+            raise ValueError(&#34;Audio capture is not running&#34;)
+        targets = self.enhancer.targets if self.enhancer else []
+        target = next((item for item in targets if item[&#34;audio_stream_id&#34;] == key), None)
+        if enabled and target is None:
+            raise ValueError(&#34;This enhanced source is no longer active&#34;)
+        if target:
+            target = {**target, &#34;sample_rate&#34;: self.localizer.sample_rate}
+        return self.transcriber.select(key, enabled, target)</code></pre>
+</details>
+<div class="desc"><p>Enable/disable a live source's transcription, shared by all viewers.</p></div>
+</dd>
+</dl>
+</dd>
+</dl>
+</section>
+</article>
+<nav id="sidebar">
+<div class="toc">
+<ul></ul>
+</div>
+<ul id="index">
+<li><h3>Super-module</h3>
+<ul>
+<li><code><a title="micarrayx.online" href="index.html">micarrayx.online</a></code></li>
+</ul>
+</li>
+<li><h3><a href="#header-functions">Functions</a></h3>
+<ul class="">
+<li><code><a title="micarrayx.online.server.channel_levels" href="#micarrayx.online.server.channel_levels">channel_levels</a></code></li>
+<li><code><a title="micarrayx.online.server.main" href="#micarrayx.online.server.main">main</a></code></li>
+</ul>
+</li>
+<li><h3><a href="#header-classes">Classes</a></h3>
+<ul>
+<li>
+<h4><code><a title="micarrayx.online.server.MusicHTTPServer" href="#micarrayx.online.server.MusicHTTPServer">MusicHTTPServer</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.server.MusicHTTPServer.allow_reuse_address" href="#micarrayx.online.server.MusicHTTPServer.allow_reuse_address">allow_reuse_address</a></code></li>
+<li><code><a title="micarrayx.online.server.MusicHTTPServer.daemon_threads" href="#micarrayx.online.server.MusicHTTPServer.daemon_threads">daemon_threads</a></code></li>
+</ul>
+</li>
+<li>
+<h4><code><a title="micarrayx.online.server.MusicRequestHandler" href="#micarrayx.online.server.MusicRequestHandler">MusicRequestHandler</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.server.MusicRequestHandler.do_GET" href="#micarrayx.online.server.MusicRequestHandler.do_GET">do_GET</a></code></li>
+<li><code><a title="micarrayx.online.server.MusicRequestHandler.do_OPTIONS" href="#micarrayx.online.server.MusicRequestHandler.do_OPTIONS">do_OPTIONS</a></code></li>
+<li><code><a title="micarrayx.online.server.MusicRequestHandler.do_PATCH" href="#micarrayx.online.server.MusicRequestHandler.do_PATCH">do_PATCH</a></code></li>
+<li><code><a title="micarrayx.online.server.MusicRequestHandler.log_message" href="#micarrayx.online.server.MusicRequestHandler.log_message">log_message</a></code></li>
+<li><code><a title="micarrayx.online.server.MusicRequestHandler.protocol_version" href="#micarrayx.online.server.MusicRequestHandler.protocol_version">protocol_version</a></code></li>
+</ul>
+</li>
+<li>
+<h4><code><a title="micarrayx.online.server.OnlineMusicService" href="#micarrayx.online.server.OnlineMusicService">OnlineMusicService</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.server.OnlineMusicService.configuration" href="#micarrayx.online.server.OnlineMusicService.configuration">configuration</a></code></li>
+<li><code><a title="micarrayx.online.server.OnlineMusicService.start" href="#micarrayx.online.server.OnlineMusicService.start">start</a></code></li>
+<li><code><a title="micarrayx.online.server.OnlineMusicService.status" href="#micarrayx.online.server.OnlineMusicService.status">status</a></code></li>
+<li><code><a title="micarrayx.online.server.OnlineMusicService.stop" href="#micarrayx.online.server.OnlineMusicService.stop">stop</a></code></li>
+<li><code><a title="micarrayx.online.server.OnlineMusicService.subscribe" href="#micarrayx.online.server.OnlineMusicService.subscribe">subscribe</a></code></li>
+<li><code><a title="micarrayx.online.server.OnlineMusicService.unsubscribe" href="#micarrayx.online.server.OnlineMusicService.unsubscribe">unsubscribe</a></code></li>
+<li><code><a title="micarrayx.online.server.OnlineMusicService.update_parameters" href="#micarrayx.online.server.OnlineMusicService.update_parameters">update_parameters</a></code></li>
+<li><code><a title="micarrayx.online.server.OnlineMusicService.update_transcription" href="#micarrayx.online.server.OnlineMusicService.update_transcription">update_transcription</a></code></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</nav>
+</main>
+<footer id="footer">
+<p>Generated by <a href="https://pdoc3.github.io/pdoc" title="pdoc: Python API documentation generator"><cite>pdoc</cite> 0.11.6</a>.</p>
+</footer>
+</body>
+</html>

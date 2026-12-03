@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+<meta name="generator" content="pdoc3 0.11.6">
+<title>micarrayx.online.transcription API documentation</title>
+<meta name="description" content="Opt-in transcription of enhanced source streams using OpenAI Realtime …">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/10up-sanitize.css/13.0.0/sanitize.min.css" integrity="sha512-y1dtMcuvtTMJc1yPgEqF0ZjQbhnc/bFhyvIyVNb9Zk5mIGtqVaAB1Ttl28su8AvFMOY0EwRbAe+HCLqj6W7/KA==" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/10up-sanitize.css/13.0.0/typography.min.css" integrity="sha512-Y1DYSb995BAfxobCkKepB1BqJJTPrOp3zPL74AWFugHHmmdcvO+C48WLrUOlhGMc0QG7AE3f7gmvvcrmX2fDoA==" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/default.min.css" crossorigin>
+<style>:root{--highlight-color:#fe9}.flex{display:flex !important}body{line-height:1.5em}#content{padding:20px}#sidebar{padding:1.5em;overflow:hidden}#sidebar > *:last-child{margin-bottom:2cm}.http-server-breadcrumbs{font-size:130%;margin:0 0 15px 0}#footer{font-size:.75em;padding:5px 30px;border-top:1px solid #ddd;text-align:right}#footer p{margin:0 0 0 1em;display:inline-block}#footer p:last-child{margin-right:30px}h1,h2,h3,h4,h5{font-weight:300}h1{font-size:2.5em;line-height:1.1em}h2{font-size:1.75em;margin:2em 0 .50em 0}h3{font-size:1.4em;margin:1.6em 0 .7em 0}h4{margin:0;font-size:105%}h1:target,h2:target,h3:target,h4:target,h5:target,h6:target{background:var(--highlight-color);padding:.2em 0}a{color:#058;text-decoration:none;transition:color .2s ease-in-out}a:visited{color:#503}a:hover{color:#b62}.title code{font-weight:bold}h2[id^="header-"]{margin-top:2em}.ident{color:#900;font-weight:bold}pre code{font-size:.8em;line-height:1.4em;padding:1em;display:block}code{background:#f3f3f3;font-family:"DejaVu Sans Mono",monospace;padding:1px 4px;overflow-wrap:break-word}h1 code{background:transparent}pre{border-top:1px solid #ccc;border-bottom:1px solid #ccc;margin:1em 0}#http-server-module-list{display:flex;flex-flow:column}#http-server-module-list div{display:flex}#http-server-module-list dt{min-width:10%}#http-server-module-list p{margin-top:0}.toc ul,#index{list-style-type:none;margin:0;padding:0}#index code{background:transparent}#index h3{border-bottom:1px solid #ddd}#index ul{padding:0}#index h4{margin-top:.6em;font-weight:bold}@media (min-width:200ex){#index .two-column{column-count:2}}@media (min-width:300ex){#index .two-column{column-count:3}}dl{margin-bottom:2em}dl dl:last-child{margin-bottom:4em}dd{margin:0 0 1em 3em}#header-classes + dl > dd{margin-bottom:3em}dd dd{margin-left:2em}dd p{margin:10px 0}.name{background:#eee;font-size:.85em;padding:5px 10px;display:inline-block;min-width:40%}.name:hover{background:#e0e0e0}dt:target .name{background:var(--highlight-color)}.name > span:first-child{white-space:nowrap}.name.class > span:nth-child(2){margin-left:.4em}.inherited{color:#999;border-left:5px solid #eee;padding-left:1em}.inheritance em{font-style:normal;font-weight:bold}.desc h2{font-weight:400;font-size:1.25em}.desc h3{font-size:1em}.desc dt code{background:inherit}.source > summary,.git-link-div{color:#666;text-align:right;font-weight:400;font-size:.8em;text-transform:uppercase}.source summary > *{white-space:nowrap;cursor:pointer}.git-link{color:inherit;margin-left:1em}.source pre{max-height:500px;overflow:auto;margin:0}.source pre code{font-size:12px;overflow:visible;min-width:max-content}.hlist{list-style:none}.hlist li{display:inline}.hlist li:after{content:',\2002'}.hlist li:last-child:after{content:none}.hlist .hlist{display:inline;padding-left:1em}img{max-width:100%}td{padding:0 .5em}.admonition{padding:.1em 1em;margin:1em 0}.admonition-title{font-weight:bold}.admonition.note,.admonition.info,.admonition.important{background:#aef}.admonition.todo,.admonition.versionadded,.admonition.tip,.admonition.hint{background:#dfd}.admonition.warning,.admonition.versionchanged,.admonition.deprecated{background:#fd4}.admonition.error,.admonition.danger,.admonition.caution{background:lightpink}</style>
+<style media="screen and (min-width: 700px)">@media screen and (min-width:700px){#sidebar{width:30%;height:100vh;overflow:auto;position:sticky;top:0}#content{width:70%;max-width:100ch;padding:3em 4em;border-left:1px solid #ddd}pre code{font-size:1em}.name{font-size:1em}main{display:flex;flex-direction:row-reverse;justify-content:flex-end}.toc ul ul,#index ul ul{padding-left:1em}.toc > ul > li{margin-top:.5em}}</style>
+<style media="print">@media print{#sidebar h1{page-break-before:always}.source{display:none}}@media print{*{background:transparent !important;color:#000 !important;box-shadow:none !important;text-shadow:none !important}a[href]:after{content:" (" attr(href) ")";font-size:90%}a[href][title]:after{content:none}abbr[title]:after{content:" (" attr(title) ")"}.ir a:after,a[href^="javascript:"]:after,a[href^="#"]:after{content:""}pre,blockquote{border:1px solid #999;page-break-inside:avoid}thead{display:table-header-group}tr,img{page-break-inside:avoid}img{max-width:100% !important}@page{margin:0.5cm}p,h2,h3{orphans:3;widows:3}h1,h2,h3,h4,h5,h6{page-break-after:avoid}}</style>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha512-D9gUyxqja7hBtkWpPWGt9wfbfaMGVt9gnyCvYa+jojwwPHLCzUm5i8rpk7vD7wNee9bA35eYIjobYPaQuKS1MQ==" crossorigin></script>
+<script>window.addEventListener('DOMContentLoaded', () => {
+hljs.configure({languages: ['bash', 'css', 'diff', 'graphql', 'ini', 'javascript', 'json', 'plaintext', 'python', 'python-repl', 'rust', 'shell', 'sql', 'typescript', 'xml', 'yaml']});
+hljs.highlightAll();
+/* Collapse source docstrings */
+setTimeout(() => {
+[...document.querySelectorAll('.hljs.language-python > .hljs-string')]
+.filter(el => el.innerHTML.length > 200 && ['"""', "'''"].includes(el.innerHTML.substring(0, 3)))
+.forEach(el => {
+let d = document.createElement('details');
+d.classList.add('hljs-string');
+d.innerHTML = '<summary>"""</summary>' + el.innerHTML.substring(3);
+el.replaceWith(d);
+});
+}, 100);
+})</script>
+</head>
+<body>
+<main>
+<article id="content">
+<header>
+<h1 class="title">Module <code>micarrayx.online.transcription</code></h1>
+</header>
+<section id="section-intro">
+<p>Opt-in transcription of enhanced source streams using OpenAI Realtime.</p>
+<p>No network work runs on the capture thread. Each selected audio_stream_id owns
+one bounded queue, resampler, local energy detector and WebSocket session.
+Provider transcripts are associated by item_id, never by completion order.</p>
+</section>
+<section>
+</section>
+<section>
+</section>
+<section>
+</section>
+<section>
+<h2 class="section-title" id="header-classes">Classes</h2>
+<dl>
+<dt id="micarrayx.online.transcription.AudioTurns"><code class="flex name class">
+<span>class <span class="ident">AudioTurns</span></span>
+<span>(</span><span>threshold_db=-45.0, silence_seconds=0.6, max_seconds=12.0)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class AudioTurns:
+    &#34;&#34;&#34;20 ms energy gate, 200 ms pre-roll and manual turn boundaries.
+
+    gpt-live-transcribe does not support server_vad. All appended audio here
+    belongs to a speech turn, including its leading/trailing context. Sustained
+    speech is committed every max_seconds to bound latency and provider buffers.
+    &#34;&#34;&#34;
+
+    frame_bytes = RATE // 50 * 2
+
+    def __init__(self, threshold_db=-45., silence_seconds=.6, max_seconds=12.):
+        self.threshold = 10 ** (threshold_db / 20)
+        self.silence_frames = max(1, math.ceil(silence_seconds * 50))
+        self.max_frames = max(5, math.ceil(max_seconds * 50))
+        self.buffer = bytearray()
+        self.leading = deque(maxlen=10)
+        self.active_frames = self.quiet_frames = 0
+
+    def process(self, pcm):
+        self.buffer.extend(pcm)
+        events = []
+        while len(self.buffer) &gt;= self.frame_bytes:
+            frame = bytes(self.buffer[:self.frame_bytes])
+            del self.buffer[:self.frame_bytes]
+            data = np.frombuffer(frame, dtype=&#34;&lt;i2&#34;).astype(float) / 32768
+            speech = np.sqrt(np.mean(data * data)) &gt;= self.threshold
+            if not self.active_frames:
+                if not speech:
+                    self.leading.append(frame)
+                    continue
+                events.append((&#34;append&#34;, b&#34;&#34;.join(self.leading)))
+                self.active_frames = len(self.leading)
+                self.leading.clear()
+            events.append((&#34;append&#34;, frame))
+            self.active_frames += 1
+            self.quiet_frames = 0 if speech else self.quiet_frames + 1
+            if self.quiet_frames &gt;= self.silence_frames or self.active_frames &gt;= self.max_frames:
+                events.extend(self._commit())
+        return events
+
+    def finish(self):
+        if not self.active_frames:
+            self.buffer.clear()
+            self.leading.clear()
+            return []
+        events = self._commit(bytes(self.buffer))
+        self.buffer.clear()
+        return events
+
+    def _commit(self, tail=b&#34;&#34;):
+        events = []
+        # The API requires at least 100 ms for a committed PCM buffer.
+        padding = max(0, 5 - self.active_frames) * self.frame_bytes
+        if tail or padding:
+            events.append((&#34;append&#34;, tail + bytes(padding)))
+        events.append((&#34;commit&#34;, b&#34;&#34;))
+        self.active_frames = self.quiet_frames = 0
+        self.leading.clear()
+        return events</code></pre>
+</details>
+<div class="desc"><p>20 ms energy gate, 200 ms pre-roll and manual turn boundaries.</p>
+<p>gpt-live-transcribe does not support server_vad. All appended audio here
+belongs to a speech turn, including its leading/trailing context. Sustained
+speech is committed every max_seconds to bound latency and provider buffers.</p></div>
+<h3>Class variables</h3>
+<dl>
+<dt id="micarrayx.online.transcription.AudioTurns.frame_bytes"><code class="name">var <span class="ident">frame_bytes</span></code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+</dl>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.transcription.AudioTurns.finish"><code class="name flex">
+<span>def <span class="ident">finish</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def finish(self):
+    if not self.active_frames:
+        self.buffer.clear()
+        self.leading.clear()
+        return []
+    events = self._commit(bytes(self.buffer))
+    self.buffer.clear()
+    return events</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.transcription.AudioTurns.process"><code class="name flex">
+<span>def <span class="ident">process</span></span>(<span>self, pcm)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def process(self, pcm):
+    self.buffer.extend(pcm)
+    events = []
+    while len(self.buffer) &gt;= self.frame_bytes:
+        frame = bytes(self.buffer[:self.frame_bytes])
+        del self.buffer[:self.frame_bytes]
+        data = np.frombuffer(frame, dtype=&#34;&lt;i2&#34;).astype(float) / 32768
+        speech = np.sqrt(np.mean(data * data)) &gt;= self.threshold
+        if not self.active_frames:
+            if not speech:
+                self.leading.append(frame)
+                continue
+            events.append((&#34;append&#34;, b&#34;&#34;.join(self.leading)))
+            self.active_frames = len(self.leading)
+            self.leading.clear()
+        events.append((&#34;append&#34;, frame))
+        self.active_frames += 1
+        self.quiet_frames = 0 if speech else self.quiet_frames + 1
+        if self.quiet_frames &gt;= self.silence_frames or self.active_frames &gt;= self.max_frames:
+            events.extend(self._commit())
+    return events</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+</dl>
+</dd>
+<dt id="micarrayx.online.transcription.SourceTranscriber"><code class="flex name class">
+<span>class <span class="ident">SourceTranscriber</span></span>
+<span>(</span><span>stream_id,<br>publish,<br>lock,<br>*,<br>api_key=None,<br>enabled=True,<br>threshold_db=-45.0,<br>silence_seconds=0.6,<br>max_seconds=12.0,<br>worker_factory=micarrayx.online.transcription.TranscriptionWorker,<br>url='wss://api.openai.com/v1/realtime?intent=transcription')</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class SourceTranscriber:
+    &#34;&#34;&#34;Coordinate per-source opt-ins and reconnectable bounded snapshots.
+
+    The supplied lock is also the server publication lock: snapshots and SSE
+    subscriptions are atomic, with no reverse lock ordering across threads.
+    &#34;&#34;&#34;
+
+    def __init__(self, stream_id, publish, lock, *, api_key=None, enabled=True,
+                 threshold_db=-45., silence_seconds=.6, max_seconds=12.,
+                 worker_factory=TranscriptionWorker, url=REALTIME_URL):
+        for value, low, high, name in [(threshold_db, -120, 0, &#34;threshold_db&#34;),
+                                       (silence_seconds, .1, 5, &#34;silence_seconds&#34;),
+                                       (max_seconds, 1, 60, &#34;max_seconds&#34;)]:
+            if not math.isfinite(value) or not low &lt;= value &lt;= high:
+                raise ValueError(f&#34;Transcription {name} must be between {low} and {high}&#34;)
+        self.stream_id, self.publish, self.lock = stream_id, publish, lock
+        self.api_key = api_key if api_key is not None else os.environ.get(&#34;OPENAI_API_KEY&#34;, &#34;&#34;)
+        self.available = enabled and bool(self.api_key.strip()) and importlib.util.find_spec(&#34;websockets&#34;) is not None
+        self.reason = (&#34;GSC音声配信が無効です。&#34; if not enabled else
+                       &#34;サーバーの OPENAI_API_KEY を設定して再起動してください。&#34; if not self.api_key.strip() else
+                       &#34;サーバーに pip install &#39;.[transcription]&#39; を実行してください。&#34; if not self.available else None)
+        self.options = dict(api_key=self.api_key, url=url, threshold_db=threshold_db,
+                            silence_seconds=silence_seconds, max_seconds=max_seconds)
+        self.worker_factory = worker_factory
+        self.workers = {}
+        self.sessions = {}
+        self.revision = 0
+
+    def capability(self):
+        return {&#34;available&#34;: self.available, &#34;reason&#34;: self.reason, &#34;model&#34;: MODEL,
+                &#34;sample_rate&#34;: RATE, &#34;max_sessions&#34;: 8, &#34;scope&#34;: &#34;shared_server&#34;}
+
+    def snapshot(self):
+        with self.lock:
+            return {&#34;stream_id&#34;: self.stream_id, &#34;revision&#34;: self.revision,
+                    &#34;sessions&#34;: list(self.sessions.values())}
+
+    def _emit(self):
+        self.revision += 1
+        self.publish(&#34;transcription&#34;, self.snapshot())
+
+    def _updated(self, worker, changes):
+        with self.lock:
+            current = self.workers.get(worker.target[&#34;audio_stream_id&#34;])
+            if current is not worker:
+                return
+            previous = self.sessions[worker.session_id]
+            state = {**previous, **changes}
+            if state[&#34;state&#34;] in {&#34;error&#34;, &#34;stopped&#34;}:
+                state[&#34;enabled&#34;] = False
+            if not previous[&#34;enabled&#34;] and state[&#34;state&#34;] == &#34;streaming&#34;:
+                state[&#34;state&#34;] = &#34;finishing&#34;
+            self.sessions[worker.session_id] = state
+            self._emit()
+
+    def select(self, audio_stream_id, enabled, target=None):
+        with self.lock:
+            old = self.workers.get(audio_stream_id)
+            if not enabled:
+                if old and not old.finished.is_set():
+                    old.stop()
+                    state = self.sessions[old.session_id]
+                    self.sessions[old.session_id] = {**state, &#34;enabled&#34;: False, &#34;state&#34;: &#34;finishing&#34;}
+                    self._emit()
+                return self.snapshot()
+            if not self.available:
+                raise ValueError(self.reason)
+            if old and not old.finished.is_set():
+                if not self.sessions[old.session_id][&#34;enabled&#34;]:
+                    raise ValueError(&#34;前の書き起こしを確定中です。完了後に再度有効にしてください。&#34;)
+                return self.snapshot()
+            if target is None:
+                raise ValueError(&#34;この音源は既に終了しています。&#34;)
+            active = [worker for worker in self.workers.values() if not worker.finished.is_set()]
+            if len(active) &gt;= 8:
+                raise ValueError(&#34;同時に書き起こしできる音源は8個までです。&#34;)
+            worker = self.worker_factory(target, self._updated, **self.options)
+            self.workers[audio_stream_id] = worker
+            self.sessions[worker.session_id] = {
+                &#34;session_id&#34;: worker.session_id, &#34;audio_stream_id&#34;: audio_stream_id,
+                &#34;source_id&#34;: target[&#34;source_id&#34;], &#34;enabled&#34;: True, &#34;state&#34;: &#34;connecting&#34;,
+                &#34;error&#34;: None, &#34;utterances&#34;: [], &#34;started_at&#34;: time.time()}
+            # Bound retired histories and worker references, retaining active sessions.
+            for session_id, state in list(self.sessions.items()):
+                if len(self.sessions) &lt;= 20:
+                    break
+                if state[&#34;state&#34;] in {&#34;stopped&#34;, &#34;error&#34;}:
+                    del self.sessions[session_id]
+            for key, other in list(self.workers.items()):
+                if other.finished.is_set() and other.session_id not in self.sessions:
+                    del self.workers[key]
+            self._emit()
+            worker.start()
+            return self.snapshot()
+
+    def feed(self, packet):
+        with self.lock:
+            worker = self.workers.get(packet[&#34;audio_stream_id&#34;])
+            if worker:
+                worker.enqueue(packet)
+                if packet.get(&#34;ended&#34;) and not worker.finished.is_set():
+                    state = self.sessions[worker.session_id]
+                    self.sessions[worker.session_id] = {**state, &#34;enabled&#34;: False, &#34;state&#34;: &#34;finishing&#34;}
+                    self._emit()
+
+    def finish(self):
+        with self.lock:
+            for key in list(self.workers):
+                self.select(key, False)</code></pre>
+</details>
+<div class="desc"><p>Coordinate per-source opt-ins and reconnectable bounded snapshots.</p>
+<p>The supplied lock is also the server publication lock: snapshots and SSE
+subscriptions are atomic, with no reverse lock ordering across threads.</p></div>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.transcription.SourceTranscriber.capability"><code class="name flex">
+<span>def <span class="ident">capability</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def capability(self):
+    return {&#34;available&#34;: self.available, &#34;reason&#34;: self.reason, &#34;model&#34;: MODEL,
+            &#34;sample_rate&#34;: RATE, &#34;max_sessions&#34;: 8, &#34;scope&#34;: &#34;shared_server&#34;}</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.transcription.SourceTranscriber.feed"><code class="name flex">
+<span>def <span class="ident">feed</span></span>(<span>self, packet)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def feed(self, packet):
+    with self.lock:
+        worker = self.workers.get(packet[&#34;audio_stream_id&#34;])
+        if worker:
+            worker.enqueue(packet)
+            if packet.get(&#34;ended&#34;) and not worker.finished.is_set():
+                state = self.sessions[worker.session_id]
+                self.sessions[worker.session_id] = {**state, &#34;enabled&#34;: False, &#34;state&#34;: &#34;finishing&#34;}
+                self._emit()</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.transcription.SourceTranscriber.finish"><code class="name flex">
+<span>def <span class="ident">finish</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def finish(self):
+    with self.lock:
+        for key in list(self.workers):
+            self.select(key, False)</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.transcription.SourceTranscriber.select"><code class="name flex">
+<span>def <span class="ident">select</span></span>(<span>self, audio_stream_id, enabled, target=None)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def select(self, audio_stream_id, enabled, target=None):
+    with self.lock:
+        old = self.workers.get(audio_stream_id)
+        if not enabled:
+            if old and not old.finished.is_set():
+                old.stop()
+                state = self.sessions[old.session_id]
+                self.sessions[old.session_id] = {**state, &#34;enabled&#34;: False, &#34;state&#34;: &#34;finishing&#34;}
+                self._emit()
+            return self.snapshot()
+        if not self.available:
+            raise ValueError(self.reason)
+        if old and not old.finished.is_set():
+            if not self.sessions[old.session_id][&#34;enabled&#34;]:
+                raise ValueError(&#34;前の書き起こしを確定中です。完了後に再度有効にしてください。&#34;)
+            return self.snapshot()
+        if target is None:
+            raise ValueError(&#34;この音源は既に終了しています。&#34;)
+        active = [worker for worker in self.workers.values() if not worker.finished.is_set()]
+        if len(active) &gt;= 8:
+            raise ValueError(&#34;同時に書き起こしできる音源は8個までです。&#34;)
+        worker = self.worker_factory(target, self._updated, **self.options)
+        self.workers[audio_stream_id] = worker
+        self.sessions[worker.session_id] = {
+            &#34;session_id&#34;: worker.session_id, &#34;audio_stream_id&#34;: audio_stream_id,
+            &#34;source_id&#34;: target[&#34;source_id&#34;], &#34;enabled&#34;: True, &#34;state&#34;: &#34;connecting&#34;,
+            &#34;error&#34;: None, &#34;utterances&#34;: [], &#34;started_at&#34;: time.time()}
+        # Bound retired histories and worker references, retaining active sessions.
+        for session_id, state in list(self.sessions.items()):
+            if len(self.sessions) &lt;= 20:
+                break
+            if state[&#34;state&#34;] in {&#34;stopped&#34;, &#34;error&#34;}:
+                del self.sessions[session_id]
+        for key, other in list(self.workers.items()):
+            if other.finished.is_set() and other.session_id not in self.sessions:
+                del self.workers[key]
+        self._emit()
+        worker.start()
+        return self.snapshot()</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.transcription.SourceTranscriber.snapshot"><code class="name flex">
+<span>def <span class="ident">snapshot</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def snapshot(self):
+    with self.lock:
+        return {&#34;stream_id&#34;: self.stream_id, &#34;revision&#34;: self.revision,
+                &#34;sessions&#34;: list(self.sessions.values())}</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+</dl>
+</dd>
+<dt id="micarrayx.online.transcription.StreamingResampler"><code class="flex name class">
+<span>class <span class="ident">StreamingResampler</span></span>
+<span>(</span><span>sample_rate)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class StreamingResampler:
+    &#34;&#34;&#34;Causal rational FIR resampling, with phase/filter state across packets.
+
+    The short FIR delay is retained in the stream; chunk boundaries do not
+    introduce zero padding, duplicate samples or clock drift.
+    &#34;&#34;&#34;
+
+    def __init__(self, sample_rate):
+        if not isinstance(sample_rate, int) or not 8000 &lt;= sample_rate &lt;= 192000:
+            raise ValueError(&#34;Transcription input sample rate must be 8000..192000 Hz&#34;)
+        divisor = math.gcd(sample_rate, RATE)
+        self.up, self.down = RATE // divisor, sample_rate // divisor
+        self.total = self.outputs = 0
+        self.history = np.empty(0)
+        factor = max(self.up, self.down)
+        self.taps = firwin(20 * factor + 1, 1 / factor) * self.up if factor &gt; 1 else None
+
+    def process(self, pcm):
+        samples = np.frombuffer(pcm, dtype=&#34;&lt;i2&#34;).astype(float) / 32768
+        if self.taps is not None and samples.size:
+            origin = self.total - self.history.size
+            block = np.concatenate((self.history, samples))
+            self.total += samples.size
+            count = (self.total * self.up + self.down - 1) // self.down
+            filtered = upfirdn(self.taps, block, up=self.up, down=self.down)
+            first = self.outputs - origin * self.up // self.down
+            samples = filtered[first:first + count - self.outputs]
+            self.outputs = count
+            # Align retained input to the global decimation grid.
+            support = math.ceil((len(self.taps) - 1) / self.up)
+            keep = max(0, (self.total - support) // self.down * self.down)
+            self.history = block[keep - origin:].copy()
+        return np.rint(np.clip(samples, -1, 32767 / 32768) * 32768).astype(&#34;&lt;i2&#34;).tobytes()</code></pre>
+</details>
+<div class="desc"><p>Causal rational FIR resampling, with phase/filter state across packets.</p>
+<p>The short FIR delay is retained in the stream; chunk boundaries do not
+introduce zero padding, duplicate samples or clock drift.</p></div>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.transcription.StreamingResampler.process"><code class="name flex">
+<span>def <span class="ident">process</span></span>(<span>self, pcm)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def process(self, pcm):
+    samples = np.frombuffer(pcm, dtype=&#34;&lt;i2&#34;).astype(float) / 32768
+    if self.taps is not None and samples.size:
+        origin = self.total - self.history.size
+        block = np.concatenate((self.history, samples))
+        self.total += samples.size
+        count = (self.total * self.up + self.down - 1) // self.down
+        filtered = upfirdn(self.taps, block, up=self.up, down=self.down)
+        first = self.outputs - origin * self.up // self.down
+        samples = filtered[first:first + count - self.outputs]
+        self.outputs = count
+        # Align retained input to the global decimation grid.
+        support = math.ceil((len(self.taps) - 1) / self.up)
+        keep = max(0, (self.total - support) // self.down * self.down)
+        self.history = block[keep - origin:].copy()
+    return np.rint(np.clip(samples, -1, 32767 / 32768) * 32768).astype(&#34;&lt;i2&#34;).tobytes()</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+</dl>
+</dd>
+<dt id="micarrayx.online.transcription.TranscriptionError"><code class="flex name class">
+<span>class <span class="ident">TranscriptionError</span></span>
+<span>(</span><span>*args, **kwargs)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class TranscriptionError(RuntimeError):
+    &#34;&#34;&#34;A diagnostic safe to show to a browser (no provider bodies/headers).&#34;&#34;&#34;</code></pre>
+</details>
+<div class="desc"><p>A diagnostic safe to show to a browser (no provider bodies/headers).</p></div>
+<h3>Ancestors</h3>
+<ul class="hlist">
+<li>builtins.RuntimeError</li>
+<li>builtins.Exception</li>
+<li>builtins.BaseException</li>
+</ul>
+</dd>
+<dt id="micarrayx.online.transcription.TranscriptionWorker"><code class="flex name class">
+<span>class <span class="ident">TranscriptionWorker</span></span>
+<span>(</span><span>target,<br>callback,<br>*,<br>api_key,<br>url='wss://api.openai.com/v1/realtime?intent=transcription',<br>threshold_db=-45.0,<br>silence_seconds=0.6,<br>max_seconds=12.0,<br>connect=None)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class TranscriptionWorker:
+    &#34;&#34;&#34;A single source&#39;s connection. Errors stop sending until an explicit retry.&#34;&#34;&#34;
+
+    def __init__(self, target, callback, *, api_key, url=REALTIME_URL,
+                 threshold_db=-45., silence_seconds=.6, max_seconds=12., connect=None):
+        self.target = dict(target)
+        self.callback = callback
+        self.api_key, self.url, self.connect = api_key, url, connect
+        self.resampler = StreamingResampler(int(target[&#34;sample_rate&#34;]))
+        self.turns = AudioTurns(threshold_db, silence_seconds, max_seconds)
+        self.queue = Queue(maxsize=256)
+        self.queue_lock = threading.Lock()
+        self.queued_samples = 0
+        self.queue_limit = int(target[&#34;sample_rate&#34;] * 5)
+        self.stopping = threading.Event()
+        self.abort = threading.Event()
+        self.finished = threading.Event()
+        self.session_id = str(uuid.uuid4())
+        self.items = {}
+        self.commits = self.acks = self.completed = 0
+        self.last_sample = None
+        self.thread = threading.Thread(target=self._run, name=f&#34;transcribe-{target[&#39;source_id&#39;]}&#34;, daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def enqueue(self, packet):
+        with self.queue_lock:
+            if self.stopping.is_set() or self.finished.is_set() or self.abort.is_set():
+                return
+            count = packet[&#34;sample_count&#34;]
+            if self.queued_samples + count &gt; self.queue_limit:
+                self.abort.set()
+                return
+            try:
+                self.queue.put_nowait(packet)
+                self.queued_samples += count
+            except Full:
+                self.abort.set()
+
+    def stop(self):
+        # Discard unsent queued audio as soon as the user disables sending.
+        with self.queue_lock:
+            self.stopping.set()
+            while True:
+                try:
+                    self.queue.get_nowait()
+                except Empty:
+                    break
+            self.queued_samples = 0
+
+    def _notify(self, state, error=None):
+        ordered = sorted(self.items.values(), key=lambda item: (
+            item[&#34;order&#34;] is None, item[&#34;order&#34;] if item[&#34;order&#34;] is not None else item[&#34;arrival&#34;]))
+        self.callback(self, {&#34;state&#34;: state, &#34;error&#34;: error,
+                             &#34;utterances&#34;: [{key: value for key, value in item.items() if key != &#34;arrival&#34;}
+                                            for item in ordered[-20:]]})
+
+    def _event(self, event):
+        kind = event.get(&#34;type&#34;, &#34;&#34;)
+        if kind == &#34;error&#34; or kind == &#34;conversation.item.input_audio_transcription.failed&#34;:
+            code = str(event.get(&#34;error&#34;, {}).get(&#34;code&#34;, &#34;api_error&#34;))
+            code = code if re.fullmatch(r&#34;[a-zA-Z0-9_]{1,64}&#34;, code) else &#34;api_error&#34;
+            # Never expose provider message/headers: they may echo credentials.
+            raise TranscriptionError(f&#34;OpenAI transcription error: {code}&#34;)
+        if kind not in {&#34;input_audio_buffer.committed&#34;, &#34;conversation.item.input_audio_transcription.delta&#34;,
+                        &#34;conversation.item.input_audio_transcription.completed&#34;}:
+            return
+        item_id = event.get(&#34;item_id&#34;)
+        if not isinstance(item_id, str) or not item_id:
+            raise TranscriptionError(&#34;Transcription event has no item_id&#34;)
+        item = self.items.setdefault(item_id, {&#34;item_id&#34;: item_id, &#34;text&#34;: &#34;&#34;, &#34;final&#34;: False,
+                                              &#34;order&#34;: None, &#34;arrival&#34;: time.monotonic()})
+        if kind == &#34;input_audio_buffer.committed&#34;:
+            if item[&#34;order&#34;] is None:
+                item[&#34;order&#34;] = self.acks
+                self.acks += 1
+        elif kind.endswith(&#34;.completed&#34;):
+            if not item[&#34;final&#34;]:
+                self.completed += 1
+            item.update(text=str(event.get(&#34;transcript&#34;, &#34;&#34;))[:8000], final=True)
+        elif not item[&#34;final&#34;]:
+            item[&#34;text&#34;] = (item[&#34;text&#34;] + str(event.get(&#34;delta&#34;, &#34;&#34;)))[:8000]
+        # Keep unresolved items, plus only a bounded final history.
+        finals = sorted((item for item in self.items.values() if item[&#34;final&#34;]),
+                        key=lambda item: item[&#34;arrival&#34;])
+        for old in finals[:-20]:
+            self.items.pop(old[&#34;item_id&#34;], None)
+        if len(self.items) &gt; 32:
+            raise TranscriptionError(&#34;Too many unresolved transcription turns&#34;)
+        self._notify(&#34;finishing&#34; if self.stopping.is_set() else &#34;streaming&#34;)
+
+    async def _receive(self, socket):
+        async for message in socket:
+            self._event(json.loads(message))
+        raise TranscriptionError(&#34;Transcription connection closed unexpectedly&#34;)
+
+    async def _send_events(self, socket, events):
+        for kind, pcm in events:
+            if kind == &#34;append&#34;:
+                if not pcm:
+                    continue
+                event = {&#34;type&#34;: &#34;input_audio_buffer.append&#34;, &#34;audio&#34;: base64.b64encode(pcm).decode(&#34;ascii&#34;)}
+            else:
+                if self.commits - self.completed &gt;= 8:
+                    raise TranscriptionError(&#34;Transcription responses are too slow; sending stopped&#34;)
+                self.commits += 1
+                event = {&#34;type&#34;: &#34;input_audio_buffer.commit&#34;}
+            await asyncio.wait_for(socket.send(json.dumps(event)), timeout=5)
+
+    async def _send(self, socket):
+        while not self.stopping.is_set():
+            if self.abort.is_set():
+                raise TranscriptionError(&#34;Transcription queue overflow; sending stopped without dropping audio&#34;)
+            try:
+                with self.queue_lock:
+                    packet = self.queue.get_nowait()
+                    self.queued_samples -= packet[&#34;sample_count&#34;]
+            except Empty:
+                await asyncio.sleep(.02)
+                continue
+            if self.last_sample is not None and packet[&#34;sample_start&#34;] != self.last_sample:
+                raise TranscriptionError(&#34;Enhanced audio is discontinuous; transcription stopped&#34;)
+            self.last_sample = packet[&#34;sample_end&#34;]
+            pcm = base64.b64decode(packet[&#34;pcm_base64&#34;], validate=True)
+            await self._send_events(socket, self.turns.process(self.resampler.process(pcm)))
+            if packet.get(&#34;ended&#34;):
+                self.stopping.set()
+        await self._send_events(socket, self.turns.finish())
+        # Allow committed turns to finish, with a bounded wait on disable/expiry.
+        deadline = time.monotonic() + 8
+        while self.completed &lt; self.commits:
+            if time.monotonic() &gt;= deadline:
+                raise TranscriptionError(&#34;Timed out waiting for final transcription&#34;)
+            await asyncio.sleep(.02)
+
+    async def _session(self):
+        connect = self.connect
+        if connect is None:
+            from websockets.asyncio.client import connect
+        async with connect(self.url, additional_headers={&#34;Authorization&#34;: f&#34;Bearer {self.api_key}&#34;},
+                           open_timeout=10, close_timeout=1, ping_interval=20, ping_timeout=10,
+                           max_size=1024 * 1024, max_queue=32) as socket:
+            await asyncio.wait_for(socket.send(json.dumps({
+                &#34;type&#34;: &#34;session.update&#34;, &#34;session&#34;: {&#34;type&#34;: &#34;transcription&#34;, &#34;audio&#34;: {&#34;input&#34;: {
+                    &#34;format&#34;: {&#34;type&#34;: &#34;audio/pcm&#34;, &#34;rate&#34;: RATE},
+                    &#34;transcription&#34;: {&#34;model&#34;: MODEL, &#34;delay&#34;: &#34;low&#34;}, &#34;turn_detection&#34;: None}}}})), 5)
+            # No audio leaves until the provider accepts the transcription configuration.
+            async def configured():
+                while True:
+                    event = json.loads(await socket.recv())
+                    self._event(event)
+                    if event.get(&#34;type&#34;) == &#34;session.updated&#34;:
+                        return
+            await asyncio.wait_for(configured(), 10)
+            self._notify(&#34;streaming&#34;)
+            sender = asyncio.create_task(self._send(socket))
+            receiver = asyncio.create_task(self._receive(socket))
+            try:
+                done, _ = await asyncio.wait([sender, receiver], return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    task.result()
+            finally:
+                sender.cancel()
+                receiver.cancel()
+                await asyncio.gather(sender, receiver, return_exceptions=True)
+
+    def _run(self):
+        try:
+            asyncio.run(self._session())
+        except Exception as exc:
+            message = str(exc) if isinstance(exc, TranscriptionError) else f&#34;OpenAI connection failed ({type(exc).__name__})&#34;
+            status = getattr(getattr(exc, &#34;response&#34;, None), &#34;status_code&#34;, None)
+            if isinstance(status, int):
+                message = f&#34;OpenAI connection failed (HTTP {status})&#34;
+                if status == 401:
+                    message += &#34;; check the server&#39;s OPENAI_API_KEY&#34;
+            self._notify(&#34;error&#34;, message)
+        else:
+            self._notify(&#34;stopped&#34;)
+        finally:
+            self.finished.set()
+            self.stop()</code></pre>
+</details>
+<div class="desc"><p>A single source's connection. Errors stop sending until an explicit retry.</p></div>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.transcription.TranscriptionWorker.enqueue"><code class="name flex">
+<span>def <span class="ident">enqueue</span></span>(<span>self, packet)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def enqueue(self, packet):
+    with self.queue_lock:
+        if self.stopping.is_set() or self.finished.is_set() or self.abort.is_set():
+            return
+        count = packet[&#34;sample_count&#34;]
+        if self.queued_samples + count &gt; self.queue_limit:
+            self.abort.set()
+            return
+        try:
+            self.queue.put_nowait(packet)
+            self.queued_samples += count
+        except Full:
+            self.abort.set()</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.transcription.TranscriptionWorker.start"><code class="name flex">
+<span>def <span class="ident">start</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def start(self):
+    self.thread.start()</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.transcription.TranscriptionWorker.stop"><code class="name flex">
+<span>def <span class="ident">stop</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def stop(self):
+    # Discard unsent queued audio as soon as the user disables sending.
+    with self.queue_lock:
+        self.stopping.set()
+        while True:
+            try:
+                self.queue.get_nowait()
+            except Empty:
+                break
+        self.queued_samples = 0</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+</dl>
+</dd>
+</dl>
+</section>
+</article>
+<nav id="sidebar">
+<div class="toc">
+<ul></ul>
+</div>
+<ul id="index">
+<li><h3>Super-module</h3>
+<ul>
+<li><code><a title="micarrayx.online" href="index.html">micarrayx.online</a></code></li>
+</ul>
+</li>
+<li><h3><a href="#header-classes">Classes</a></h3>
+<ul>
+<li>
+<h4><code><a title="micarrayx.online.transcription.AudioTurns" href="#micarrayx.online.transcription.AudioTurns">AudioTurns</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.transcription.AudioTurns.finish" href="#micarrayx.online.transcription.AudioTurns.finish">finish</a></code></li>
+<li><code><a title="micarrayx.online.transcription.AudioTurns.frame_bytes" href="#micarrayx.online.transcription.AudioTurns.frame_bytes">frame_bytes</a></code></li>
+<li><code><a title="micarrayx.online.transcription.AudioTurns.process" href="#micarrayx.online.transcription.AudioTurns.process">process</a></code></li>
+</ul>
+</li>
+<li>
+<h4><code><a title="micarrayx.online.transcription.SourceTranscriber" href="#micarrayx.online.transcription.SourceTranscriber">SourceTranscriber</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.transcription.SourceTranscriber.capability" href="#micarrayx.online.transcription.SourceTranscriber.capability">capability</a></code></li>
+<li><code><a title="micarrayx.online.transcription.SourceTranscriber.feed" href="#micarrayx.online.transcription.SourceTranscriber.feed">feed</a></code></li>
+<li><code><a title="micarrayx.online.transcription.SourceTranscriber.finish" href="#micarrayx.online.transcription.SourceTranscriber.finish">finish</a></code></li>
+<li><code><a title="micarrayx.online.transcription.SourceTranscriber.select" href="#micarrayx.online.transcription.SourceTranscriber.select">select</a></code></li>
+<li><code><a title="micarrayx.online.transcription.SourceTranscriber.snapshot" href="#micarrayx.online.transcription.SourceTranscriber.snapshot">snapshot</a></code></li>
+</ul>
+</li>
+<li>
+<h4><code><a title="micarrayx.online.transcription.StreamingResampler" href="#micarrayx.online.transcription.StreamingResampler">StreamingResampler</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.transcription.StreamingResampler.process" href="#micarrayx.online.transcription.StreamingResampler.process">process</a></code></li>
+</ul>
+</li>
+<li>
+<h4><code><a title="micarrayx.online.transcription.TranscriptionError" href="#micarrayx.online.transcription.TranscriptionError">TranscriptionError</a></code></h4>
+</li>
+<li>
+<h4><code><a title="micarrayx.online.transcription.TranscriptionWorker" href="#micarrayx.online.transcription.TranscriptionWorker">TranscriptionWorker</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.transcription.TranscriptionWorker.enqueue" href="#micarrayx.online.transcription.TranscriptionWorker.enqueue">enqueue</a></code></li>
+<li><code><a title="micarrayx.online.transcription.TranscriptionWorker.start" href="#micarrayx.online.transcription.TranscriptionWorker.start">start</a></code></li>
+<li><code><a title="micarrayx.online.transcription.TranscriptionWorker.stop" href="#micarrayx.online.transcription.TranscriptionWorker.stop">stop</a></code></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</nav>
+</main>
+<footer id="footer">
+<p>Generated by <a href="https://pdoc3.github.io/pdoc" title="pdoc: Python API documentation generator"><cite>pdoc</cite> 0.11.6</a>.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+<meta name="generator" content="pdoc3 0.11.6">
+<title>micarrayx.online.audio API documentation</title>
+<meta name="description" content="ALSA device selection, PCM conversion, and bounded PyAudio capture.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/10up-sanitize.css/13.0.0/sanitize.min.css" integrity="sha512-y1dtMcuvtTMJc1yPgEqF0ZjQbhnc/bFhyvIyVNb9Zk5mIGtqVaAB1Ttl28su8AvFMOY0EwRbAe+HCLqj6W7/KA==" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/10up-sanitize.css/13.0.0/typography.min.css" integrity="sha512-Y1DYSb995BAfxobCkKepB1BqJJTPrOp3zPL74AWFugHHmmdcvO+C48WLrUOlhGMc0QG7AE3f7gmvvcrmX2fDoA==" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/default.min.css" crossorigin>
+<style>:root{--highlight-color:#fe9}.flex{display:flex !important}body{line-height:1.5em}#content{padding:20px}#sidebar{padding:1.5em;overflow:hidden}#sidebar > *:last-child{margin-bottom:2cm}.http-server-breadcrumbs{font-size:130%;margin:0 0 15px 0}#footer{font-size:.75em;padding:5px 30px;border-top:1px solid #ddd;text-align:right}#footer p{margin:0 0 0 1em;display:inline-block}#footer p:last-child{margin-right:30px}h1,h2,h3,h4,h5{font-weight:300}h1{font-size:2.5em;line-height:1.1em}h2{font-size:1.75em;margin:2em 0 .50em 0}h3{font-size:1.4em;margin:1.6em 0 .7em 0}h4{margin:0;font-size:105%}h1:target,h2:target,h3:target,h4:target,h5:target,h6:target{background:var(--highlight-color);padding:.2em 0}a{color:#058;text-decoration:none;transition:color .2s ease-in-out}a:visited{color:#503}a:hover{color:#b62}.title code{font-weight:bold}h2[id^="header-"]{margin-top:2em}.ident{color:#900;font-weight:bold}pre code{font-size:.8em;line-height:1.4em;padding:1em;display:block}code{background:#f3f3f3;font-family:"DejaVu Sans Mono",monospace;padding:1px 4px;overflow-wrap:break-word}h1 code{background:transparent}pre{border-top:1px solid #ccc;border-bottom:1px solid #ccc;margin:1em 0}#http-server-module-list{display:flex;flex-flow:column}#http-server-module-list div{display:flex}#http-server-module-list dt{min-width:10%}#http-server-module-list p{margin-top:0}.toc ul,#index{list-style-type:none;margin:0;padding:0}#index code{background:transparent}#index h3{border-bottom:1px solid #ddd}#index ul{padding:0}#index h4{margin-top:.6em;font-weight:bold}@media (min-width:200ex){#index .two-column{column-count:2}}@media (min-width:300ex){#index .two-column{column-count:3}}dl{margin-bottom:2em}dl dl:last-child{margin-bottom:4em}dd{margin:0 0 1em 3em}#header-classes + dl > dd{margin-bottom:3em}dd dd{margin-left:2em}dd p{margin:10px 0}.name{background:#eee;font-size:.85em;padding:5px 10px;display:inline-block;min-width:40%}.name:hover{background:#e0e0e0}dt:target .name{background:var(--highlight-color)}.name > span:first-child{white-space:nowrap}.name.class > span:nth-child(2){margin-left:.4em}.inherited{color:#999;border-left:5px solid #eee;padding-left:1em}.inheritance em{font-style:normal;font-weight:bold}.desc h2{font-weight:400;font-size:1.25em}.desc h3{font-size:1em}.desc dt code{background:inherit}.source > summary,.git-link-div{color:#666;text-align:right;font-weight:400;font-size:.8em;text-transform:uppercase}.source summary > *{white-space:nowrap;cursor:pointer}.git-link{color:inherit;margin-left:1em}.source pre{max-height:500px;overflow:auto;margin:0}.source pre code{font-size:12px;overflow:visible;min-width:max-content}.hlist{list-style:none}.hlist li{display:inline}.hlist li:after{content:',\2002'}.hlist li:last-child:after{content:none}.hlist .hlist{display:inline;padding-left:1em}img{max-width:100%}td{padding:0 .5em}.admonition{padding:.1em 1em;margin:1em 0}.admonition-title{font-weight:bold}.admonition.note,.admonition.info,.admonition.important{background:#aef}.admonition.todo,.admonition.versionadded,.admonition.tip,.admonition.hint{background:#dfd}.admonition.warning,.admonition.versionchanged,.admonition.deprecated{background:#fd4}.admonition.error,.admonition.danger,.admonition.caution{background:lightpink}</style>
+<style media="screen and (min-width: 700px)">@media screen and (min-width:700px){#sidebar{width:30%;height:100vh;overflow:auto;position:sticky;top:0}#content{width:70%;max-width:100ch;padding:3em 4em;border-left:1px solid #ddd}pre code{font-size:1em}.name{font-size:1em}main{display:flex;flex-direction:row-reverse;justify-content:flex-end}.toc ul ul,#index ul ul{padding-left:1em}.toc > ul > li{margin-top:.5em}}</style>
+<style media="print">@media print{#sidebar h1{page-break-before:always}.source{display:none}}@media print{*{background:transparent !important;color:#000 !important;box-shadow:none !important;text-shadow:none !important}a[href]:after{content:" (" attr(href) ")";font-size:90%}a[href][title]:after{content:none}abbr[title]:after{content:" (" attr(title) ")"}.ir a:after,a[href^="javascript:"]:after,a[href^="#"]:after{content:""}pre,blockquote{border:1px solid #999;page-break-inside:avoid}thead{display:table-header-group}tr,img{page-break-inside:avoid}img{max-width:100% !important}@page{margin:0.5cm}p,h2,h3{orphans:3;widows:3}h1,h2,h3,h4,h5,h6{page-break-after:avoid}}</style>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha512-D9gUyxqja7hBtkWpPWGt9wfbfaMGVt9gnyCvYa+jojwwPHLCzUm5i8rpk7vD7wNee9bA35eYIjobYPaQuKS1MQ==" crossorigin></script>
+<script>window.addEventListener('DOMContentLoaded', () => {
+hljs.configure({languages: ['bash', 'css', 'diff', 'graphql', 'ini', 'javascript', 'json', 'plaintext', 'python', 'python-repl', 'rust', 'shell', 'sql', 'typescript', 'xml', 'yaml']});
+hljs.highlightAll();
+/* Collapse source docstrings */
+setTimeout(() => {
+[...document.querySelectorAll('.hljs.language-python > .hljs-string')]
+.filter(el => el.innerHTML.length > 200 && ['"""', "'''"].includes(el.innerHTML.substring(0, 3)))
+.forEach(el => {
+let d = document.createElement('details');
+d.classList.add('hljs-string');
+d.innerHTML = '<summary>"""</summary>' + el.innerHTML.substring(3);
+el.replaceWith(d);
+});
+}, 100);
+})</script>
+</head>
+<body>
+<main>
+<article id="content">
+<header>
+<h1 class="title">Module <code>micarrayx.online.audio</code></h1>
+</header>
+<section id="section-intro">
+<p>ALSA device selection, PCM conversion, and bounded PyAudio capture.</p>
+</section>
+<section>
+</section>
+<section>
+</section>
+<section>
+<h2 class="section-title" id="header-functions">Functions</h2>
+<dl>
+<dt id="micarrayx.online.audio.audio_session"><code class="name flex">
+<span>def <span class="ident">audio_session</span></span>(<span>)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">@contextmanager
+def audio_session():
+    &#34;&#34;&#34;Release PortAudio even when device selection or stream opening fails.&#34;&#34;&#34;
+    pa = _pyaudio().PyAudio()
+    try:
+        yield pa
+    finally:
+        pa.terminate()</code></pre>
+</details>
+<div class="desc"><p>Release PortAudio even when device selection or stream opening fails.</p></div>
+</dd>
+<dt id="micarrayx.online.audio.list_devices"><code class="name flex">
+<span>def <span class="ident">list_devices</span></span>(<span>)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def list_devices():
+    &#34;&#34;&#34;Return PortAudio devices, including their indices and host API names.&#34;&#34;&#34;
+    with audio_session() as pa:
+        return list(_device_infos(pa))</code></pre>
+</details>
+<div class="desc"><p>Return PortAudio devices, including their indices and host API names.</p></div>
+</dd>
+<dt id="micarrayx.online.audio.pcm_to_float"><code class="name flex">
+<span>def <span class="ident">pcm_to_float</span></span>(<span>data, channels, sample_width, *, byteorder='=')</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def pcm_to_float(data, channels, sample_width, *, byteorder=&#34;=&#34;):
+    &#34;&#34;&#34;Decode interleaved PCM into normalized (channel, sample) float64 audio.
+
+    8-bit PCM is unsigned; 16/24/32-bit PCM is signed. PortAudio uses native
+    byte order (the default); WAV payloads use byteorder=&#39;&lt;&#39;.
+    &#34;&#34;&#34;
+    if channels &lt;= 0 or sample_width not in (1, 2, 3, 4):
+        raise ValueError(&#34;channels must be positive and sample_width must be 1, 2, 3, or 4&#34;)
+    if len(data) % (channels * sample_width):
+        raise ValueError(&#34;PCM data must contain complete multichannel frames&#34;)
+    if sample_width == 1:
+        samples = np.frombuffer(data, dtype=np.uint8).astype(float) - 128
+    elif sample_width == 3:
+        packed = np.frombuffer(data, dtype=np.uint8).reshape(-1, 3).astype(np.int32)
+        if byteorder == &#34;&gt;&#34; or (byteorder == &#34;=&#34; and sys.byteorder == &#34;big&#34;):
+            packed = packed[:, ::-1]
+        samples = packed[:, 0] | (packed[:, 1] &lt;&lt; 8) | (packed[:, 2] &lt;&lt; 16)
+        samples = (samples ^ 0x800000) - 0x800000
+    else:
+        samples = np.frombuffer(data, dtype=f&#34;{byteorder}i{sample_width}&#34;)
+    return (samples.astype(float) / (1 &lt;&lt; (sample_width * 8 - 1))).reshape(-1, channels).T</code></pre>
+</details>
+<div class="desc"><p>Decode interleaved PCM into normalized (channel, sample) float64 audio.</p>
+<p>8-bit PCM is unsigned; 16/24/32-bit PCM is signed. PortAudio uses native
+byte order (the default); WAV payloads use byteorder='&lt;'.</p></div>
+</dd>
+<dt id="micarrayx.online.audio.play_wav"><code class="name flex">
+<span>def <span class="ident">play_wav</span></span>(<span>filename, device='micarrayx_playback', *, chunk_size=1024, loop=False)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def play_wav(filename, device=&#34;micarrayx_playback&#34;, *, chunk_size=1024, loop=False):
+    &#34;&#34;&#34;Send a PCM WAV to ALSA at its original rate, width, and channel order.
+
+    Blocking writes are paced by the audio device. With loop=True the same
+    stream remains open across repetitions. Ctrl-C closes all resources.
+    At EOF, a buffer of silence pushes the final audio through ALSA before
+    stopping; some PortAudio ALSA versions discard pending samples on stop.
+    Returns the WAV frame count, excluding this trailing silence.
+    &#34;&#34;&#34;
+    if not isinstance(chunk_size, int) or chunk_size &lt;= 0:
+        raise ValueError(&#34;chunk_size must be a positive integer&#34;)
+    with wave.open(os.fspath(filename), &#34;rb&#34;) as wav:
+        if wav.getcomptype() != &#34;NONE&#34; or wav.getsampwidth() not in (1, 2, 3, 4):
+            raise ValueError(&#34;Only uncompressed 8/16/24/32-bit PCM WAV files are supported&#34;)
+        if wav.getnframes() == 0:
+            raise ValueError(&#34;The WAV file contains no audio frames&#34;)
+        width, channels, rate = wav.getsampwidth(), wav.getnchannels(), wav.getframerate()
+        with audio_session() as pa:
+            index = resolve_device(pa, device, &#34;output&#34;)
+            stream = pa.open(format=pa.get_format_from_width(width, unsigned=True),
+                             channels=channels, rate=rate, output=True,
+                             output_device_index=index, frames_per_buffer=chunk_size)
+            frames = 0
+            try:
+                # Before the first write this is the empty device buffer&#39;s capacity.
+                # PortAudio 19.7&#39;s ALSA AlsaStop uses snd_pcm_drop even on normal
+                # stops, so stop_stream alone cannot deliver its remaining audio.
+                drain_frames = stream.get_write_available() + chunk_size
+                while True:
+                    data = wav.readframes(chunk_size)
+                    if not data:
+                        if not loop:
+                            break
+                        wav.rewind()
+                        continue
+                    if len(data) % (width * channels):
+                        raise ValueError(&#34;The WAV file ends with an incomplete PCM frame&#34;)
+                    # WAV is little endian; PortAudio expects native endian samples.
+                    if sys.byteorder == &#34;big&#34; and width &gt; 1:
+                        data = np.frombuffer(data, np.uint8).reshape(-1, width)[:, ::-1].tobytes()
+                    stream.write(data, exception_on_underflow=True)
+                    frames += len(data) // (width * channels)
+                silence_frame = bytes([128 if width == 1 else 0]) * width * channels
+                for start in range(0, drain_frames, chunk_size):
+                    count = min(chunk_size, drain_frames - start)
+                    stream.write(silence_frame * count, exception_on_underflow=True)
+            finally:
+                try:
+                    stream.stop_stream()
+                finally:
+                    stream.close()
+    return frames</code></pre>
+</details>
+<div class="desc"><p>Send a PCM WAV to ALSA at its original rate, width, and channel order.</p>
+<p>Blocking writes are paced by the audio device. With loop=True the same
+stream remains open across repetitions. Ctrl-C closes all resources.
+At EOF, a buffer of silence pushes the final audio through ALSA before
+stopping; some PortAudio ALSA versions discard pending samples on stop.
+Returns the WAV frame count, excluding this trailing silence.</p></div>
+</dd>
+<dt id="micarrayx.online.audio.print_devices"><code class="name flex">
+<span>def <span class="ident">print_devices</span></span>(<span>)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def print_devices():
+    for info in list_devices():
+        print(f&#39;{info[&#34;index&#34;]}: {info[&#34;name&#34;]} [{info[&#34;hostApiName&#34;]}] &#39;
+              f&#39;in={info[&#34;maxInputChannels&#34;]} out={info[&#34;maxOutputChannels&#34;]} &#39;
+              f&#39;rate={info[&#34;defaultSampleRate&#34;]:g}&#39;)</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.audio.resolve_device"><code class="name flex">
+<span>def <span class="ident">resolve_device</span></span>(<span>pa, device, direction)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def resolve_device(pa, device, direction):
+    &#34;&#34;&#34;Select an ALSA device by index, exact name, or unique name substring.
+
+    An ambiguous name is an error; the system default is never used implicitly.
+    &#34;&#34;&#34;
+    if direction not in (&#34;input&#34;, &#34;output&#34;):
+        raise ValueError(&#34;direction must be input or output&#34;)
+    key = &#34;maxInputChannels&#34; if direction == &#34;input&#34; else &#34;maxOutputChannels&#34;
+    devices = [info for info in _device_infos(pa)
+               if info[&#34;hostApiName&#34;] == &#34;ALSA&#34; and info[key] &gt; 0]
+    query = str(device)
+    if query.isdecimal():
+        matches = [info for info in devices if info[&#34;index&#34;] == int(query)]
+    else:
+        matches = [info for info in devices if info[&#34;name&#34;] == query]
+        if not matches:
+            matches = [info for info in devices if query.casefold() in info[&#34;name&#34;].casefold()]
+    if not matches:
+        raise ValueError(
+            f&#34;ALSA {direction} device {device!r} was not found. Use --list-devices; &#34;
+            &#34;check ALSA_CONFIG_PATH and read/write access to /dev/snd/*.&#34;
+        )
+    if len(matches) &gt; 1:
+        names = &#34;, &#34;.join(f&#39;{info[&#34;index&#34;]}: {info[&#34;name&#34;]}&#39; for info in matches)
+        raise ValueError(f&#34;Ambiguous {direction} device {device!r}: {names}&#34;)
+    return matches[0][&#34;index&#34;]</code></pre>
+</details>
+<div class="desc"><p>Select an ALSA device by index, exact name, or unique name substring.</p>
+<p>An ambiguous name is an error; the system default is never used implicitly.</p></div>
+</dd>
+</dl>
+</section>
+<section>
+<h2 class="section-title" id="header-classes">Classes</h2>
+<dl>
+<dt id="micarrayx.online.audio.PyAudioCapture"><code class="flex name class">
+<span>class <span class="ident">PyAudioCapture</span></span>
+<span>(</span><span>device='micarrayx_capture',<br>*,<br>channels,<br>sample_rate,<br>sample_width=2,<br>chunk_size=1024,<br>queue_size=64)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class PyAudioCapture:
+    &#34;&#34;&#34;Context-managed multichannel ALSA capture with a bounded callback queue.
+
+    Iterate over normalized arrays in (channel, sample) order. The PortAudio
+    callback only queues bytes, so MUSIC runs outside the audio thread. An
+    overflow or a full queue raises an error instead of hiding missing samples.
+    &#34;&#34;&#34;
+
+    def __init__(self, device=&#34;micarrayx_capture&#34;, *, channels, sample_rate,
+                 sample_width=2, chunk_size=1024, queue_size=64):
+        for name, value in ((&#34;channels&#34;, channels), (&#34;sample_rate&#34;, sample_rate),
+                            (&#34;chunk_size&#34;, chunk_size), (&#34;queue_size&#34;, queue_size)):
+            if not isinstance(value, int) or value &lt;= 0:
+                raise ValueError(f&#34;{name} must be a positive integer&#34;)
+        if sample_width not in (1, 2, 3, 4):
+            raise ValueError(&#34;sample_width must be 1, 2, 3, or 4&#34;)
+        self.device, self.channels, self.sample_rate = device, channels, sample_rate
+        self.sample_width, self.chunk_size = sample_width, chunk_size
+        self._queue = Queue(maxsize=queue_size)
+        self._error = None
+        self._finished = False
+        self._pa = self._stream = None
+
+    def _callback(self, data, frame_count, time_info, status):
+        pa = _pyaudio()
+        if status:
+            self._error = RuntimeError(f&#34;Audio capture discontinuity (PortAudio status {status}); &#34;
+                                       &#34;increase chunk_size or reduce processing load&#34;)
+            return None, pa.paAbort
+        if data is None or len(data) != frame_count * self.channels * self.sample_width:
+            self._error = RuntimeError(&#34;Audio capture returned an incomplete PCM block&#34;)
+            return None, pa.paAbort
+        try:
+            self._queue.put_nowait(data)
+        except Full:
+            self._error = RuntimeError(&#34;Audio capture queue is full; processing cannot keep up. &#34;
+                                       &#34;Increase the processing update interval or queue_size, or reduce the load.&#34;)
+            return None, pa.paAbort
+        return None, pa.paContinue
+
+    def __enter__(self):
+        if self._pa is not None:
+            raise RuntimeError(&#34;Audio capture is already open&#34;)
+        self._error = None
+        self._finished = False
+        while not self._queue.empty():
+            self._queue.get_nowait()
+        self._pa = _pyaudio().PyAudio()
+        try:
+            index = resolve_device(self._pa, self.device, &#34;input&#34;)
+            self._stream = self._pa.open(
+                format=self._pa.get_format_from_width(self.sample_width, unsigned=True),
+                channels=self.channels, rate=self.sample_rate, input=True,
+                input_device_index=index, frames_per_buffer=self.chunk_size,
+                stream_callback=self._callback, start=False,
+            )
+            self._stream.start_stream()
+        except BaseException:
+            self.close()
+            raise
+        return self
+
+    def __iter__(self):
+        if self._stream is None:
+            raise RuntimeError(&#34;Use PyAudioCapture inside a with statement&#34;)
+        while self._stream is not None:
+            if self._error is not None:
+                raise self._error
+            try:
+                data = self._queue.get(timeout=0.1)
+            except Empty:
+                if self._finished:
+                    return
+                if not self._stream.is_active():
+                    raise RuntimeError(&#34;Audio capture stopped unexpectedly&#34;)
+                continue
+            yield pcm_to_float(data, self.channels, self.sample_width)
+
+    def stop(self):
+        &#34;&#34;&#34;Stop acquiring samples; iteration continues until queued blocks are consumed.&#34;&#34;&#34;
+        if self._stream is not None and not self._finished:
+            self._stream.stop_stream()
+            self._finished = True
+
+    def close(self):
+        try:
+            if self._stream is not None:
+                try:
+                    self.stop()
+                finally:
+                    self._stream.close()
+        finally:
+            self._stream = None
+            if self._pa is not None:
+                self._pa.terminate()
+                self._pa = None
+
+    def __exit__(self, exc_type, exc, traceback):
+        self.close()</code></pre>
+</details>
+<div class="desc"><p>Context-managed multichannel ALSA capture with a bounded callback queue.</p>
+<p>Iterate over normalized arrays in (channel, sample) order. The PortAudio
+callback only queues bytes, so MUSIC runs outside the audio thread. An
+overflow or a full queue raises an error instead of hiding missing samples.</p></div>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.audio.PyAudioCapture.close"><code class="name flex">
+<span>def <span class="ident">close</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def close(self):
+    try:
+        if self._stream is not None:
+            try:
+                self.stop()
+            finally:
+                self._stream.close()
+    finally:
+        self._stream = None
+        if self._pa is not None:
+            self._pa.terminate()
+            self._pa = None</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.audio.PyAudioCapture.stop"><code class="name flex">
+<span>def <span class="ident">stop</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def stop(self):
+    &#34;&#34;&#34;Stop acquiring samples; iteration continues until queued blocks are consumed.&#34;&#34;&#34;
+    if self._stream is not None and not self._finished:
+        self._stream.stop_stream()
+        self._finished = True</code></pre>
+</details>
+<div class="desc"><p>Stop acquiring samples; iteration continues until queued blocks are consumed.</p></div>
+</dd>
+</dl>
+</dd>
+</dl>
+</section>
+</article>
+<nav id="sidebar">
+<div class="toc">
+<ul></ul>
+</div>
+<ul id="index">
+<li><h3>Super-module</h3>
+<ul>
+<li><code><a title="micarrayx.online" href="index.html">micarrayx.online</a></code></li>
+</ul>
+</li>
+<li><h3><a href="#header-functions">Functions</a></h3>
+<ul class="two-column">
+<li><code><a title="micarrayx.online.audio.audio_session" href="#micarrayx.online.audio.audio_session">audio_session</a></code></li>
+<li><code><a title="micarrayx.online.audio.list_devices" href="#micarrayx.online.audio.list_devices">list_devices</a></code></li>
+<li><code><a title="micarrayx.online.audio.pcm_to_float" href="#micarrayx.online.audio.pcm_to_float">pcm_to_float</a></code></li>
+<li><code><a title="micarrayx.online.audio.play_wav" href="#micarrayx.online.audio.play_wav">play_wav</a></code></li>
+<li><code><a title="micarrayx.online.audio.print_devices" href="#micarrayx.online.audio.print_devices">print_devices</a></code></li>
+<li><code><a title="micarrayx.online.audio.resolve_device" href="#micarrayx.online.audio.resolve_device">resolve_device</a></code></li>
+</ul>
+</li>
+<li><h3><a href="#header-classes">Classes</a></h3>
+<ul>
+<li>
+<h4><code><a title="micarrayx.online.audio.PyAudioCapture" href="#micarrayx.online.audio.PyAudioCapture">PyAudioCapture</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.audio.PyAudioCapture.close" href="#micarrayx.online.audio.PyAudioCapture.close">close</a></code></li>
+<li><code><a title="micarrayx.online.audio.PyAudioCapture.stop" href="#micarrayx.online.audio.PyAudioCapture.stop">stop</a></code></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</nav>
+</main>
+<footer id="footer">
+<p>Generated by <a href="https://pdoc3.github.io/pdoc" title="pdoc: Python API documentation generator"><cite>pdoc</cite> 0.11.6</a>.</p>
+</footer>
+</body>
+</html>

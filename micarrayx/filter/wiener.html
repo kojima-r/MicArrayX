@@ -106,7 +106,7 @@ el.replaceWith(d);
 <span>Expand source code</span>
 </summary>
 <pre><code class="python">def main():
-    parser = OptionParser()
+    parser = OptionParser(usage=&#34;%prog [options] SRC_WAV REFERENCE_WAV [REFERENCE_WAV ...]&#34;)
     parser.add_option(
         &#34;-t&#34;,
         &#34;--tf&#34;,
@@ -119,12 +119,19 @@ el.replaceWith(d);
     parser.add_option(
         &#34;-e&#34;, &#34;--noise&#34;, dest=&#34;noise&#34;, help=&#34;&#34;, default=None, type=str, metavar=&#34;FILE&#34;
     )
+    parser.add_option(
+        &#34;--theta&#34;, dest=&#34;theta&#34;, type=&#34;float&#34;, default=0.0, metavar=&#34;DEGREES&#34;,
+        help=&#34;target azimuth relative to the learned 0-degree filter (default: 0); requires --tf for nonzero angles&#34;,
+    )
     (options, args) = parser.parse_args()
+    if not np.isfinite(options.theta):
+        parser.error(&#34;--theta must be finite&#34;)
+    if options.theta % 360 != 0 and options.tf is None:
+        parser.error(&#34;--tf is required when --theta is not zero&#34;)
 
     # argv check
     if len(args) &lt; 2:
-        print(&#34;Usage: music.py &lt;in: src.wav&gt; &lt;in: desired.wav&gt;&#34;, file=sys.stderr)
-        quit()
+        parser.error(&#34;source WAV and at least one reference WAV are required&#34;)
     # read tf
     npr.seed(1234)
 
@@ -186,6 +193,9 @@ el.replaceWith(d);
 
     if options.noise is not None:
         w = wiener_filter_eigen(spec1_temp, spec2_temp, win_size=nframe, r_step=1)
+        if options.theta % 360 != 0:
+            w = steer_wiener_filter(w, read_hark_tf(options.tf), options.theta, eigen=True)
+            print(&#34;# target azimuth:&#34;, options.theta, &#34;degrees&#34;)
         print(&#34;# filter:&#34;, w.shape)
         out_spec = apply_filter_eigen(spec1_temp, w)
         # ISTFT
@@ -203,6 +213,9 @@ el.replaceWith(d);
     print(&#34;# filter:&#34;, w.shape)
     if options.tf is not None:
         tf_config = read_hark_tf(options.tf)
+        if options.theta % 360 != 0:
+            w = steer_wiener_filter(w, tf_config, options.theta)
+            print(&#34;# target azimuth:&#34;, options.theta, &#34;degrees&#34;)
         if len(w.shape) == 3:
             for i in range(w.shape[-1]):
                 save_sidelobe(
@@ -224,6 +237,60 @@ el.replaceWith(d);
     micarrayx.save_mch_wave(recons * 32767.0, &#34;recons_wiener.wav&#34;, framerate=fs1)</code></pre>
 </details>
 <div class="desc"></div>
+</dd>
+<dt id="micarrayx.filter.wiener.steer_wiener_filter"><code class="name flex">
+<span>def <span class="ident">steer_wiener_filter</span></span>(<span>weights, tf_config, theta, *, eigen=False)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def steer_wiener_filter(weights, tf_config, theta, *, eigen=False):
+    &#34;&#34;&#34;Steer a learned zero-degree Wiener filter by a HARK relative phase.
+
+    theta is an azimuth in degrees; the nearest available direction is used.
+    The learned reference/noise statistics are retained. For ordinary weights,
+    w_theta = D w_0; for a multichannel eigen filter, G_theta = D G_0 D^H.
+    D contains the steering phases relative to the nearest zero-degree entry.
+    Frequency axes begin at DC. Zero degrees returns unchanged coefficients.
+    &#34;&#34;&#34;
+    if not np.isfinite(theta):
+        raise ValueError(&#34;theta must be finite&#34;)
+    weights = np.asarray(weights)
+    if (eigen and (weights.ndim != 4 or weights.shape[2] != weights.shape[3])) or (
+        not eigen and weights.ndim not in (2, 3)
+    ):
+        raise ValueError(&#34;invalid Wiener filter shape&#34;)
+    if theta % 360 == 0:
+        return weights.copy()
+    origin = micarrayx.nearest_direction_index(tf_config, 0)
+    target = micarrayx.nearest_direction_index(tf_config, np.deg2rad(theta))
+    if origin is None or target is None:
+        raise ValueError(&#34;transfer functions must contain direction candidates&#34;)
+    baseline = get_beam_vec(tf_config, origin)
+    steering = get_beam_vec(tf_config, target)
+    nfreq, channels = weights.shape[1:3] if eigen else weights.shape[:2]
+    if (baseline.shape != steering.shape or baseline.shape[0] &lt; nfreq
+            or baseline.shape[1] != channels):
+        raise ValueError(&#34;transfer functions must match the filter channels and frequency bins&#34;)
+    baseline, steering = baseline[:nfreq], steering[:nfreq]
+    relative = np.ones((nfreq, channels), dtype=complex)
+    valid = (np.abs(baseline) &gt; 0) &amp; (np.abs(steering) &gt; 0)
+    # A zero transfer coefficient has no defined phase; keep that coefficient.
+    relative[valid] = np.exp(1j * (np.angle(steering[valid]) - np.angle(baseline[valid])))
+    if eigen:
+        return weights * relative[None, :, :, None] * relative.conj()[None, :, None, :]
+    if weights.ndim == 3:
+        relative = relative[:, :, None]
+    return weights * relative</code></pre>
+</details>
+<div class="desc"><p>Steer a learned zero-degree Wiener filter by a HARK relative phase.</p>
+<p>theta is an azimuth in degrees; the nearest available direction is used.
+The learned reference/noise statistics are retained. For ordinary weights,
+w_theta = D w_0; for a multichannel eigen filter, G_theta = D G_0 D^H.
+D contains the steering phases relative to the nearest zero-degree entry.
+Frequency axes begin at DC. Zero degrees returns unchanged coefficients.</p></div>
 </dd>
 <dt id="micarrayx.filter.wiener.wiener_filter_eigen"><code class="name flex">
 <span>def <span class="ident">wiener_filter_eigen</span></span>(<span>spec1, spec2, win_size=None, r_step=1)</span>
@@ -316,10 +383,11 @@ covariances and also remains defined for silent or dependent channels.</p></div>
 </ul>
 </li>
 <li><h3><a href="#header-functions">Functions</a></h3>
-<ul class="">
+<ul class="two-column">
 <li><code><a title="micarrayx.filter.wiener.apply_filter_eigen" href="#micarrayx.filter.wiener.apply_filter_eigen">apply_filter_eigen</a></code></li>
 <li><code><a title="micarrayx.filter.wiener.apply_filter_freq" href="#micarrayx.filter.wiener.apply_filter_freq">apply_filter_freq</a></code></li>
 <li><code><a title="micarrayx.filter.wiener.main" href="#micarrayx.filter.wiener.main">main</a></code></li>
+<li><code><a title="micarrayx.filter.wiener.steer_wiener_filter" href="#micarrayx.filter.wiener.steer_wiener_filter">steer_wiener_filter</a></code></li>
 <li><code><a title="micarrayx.filter.wiener.wiener_filter_eigen" href="#micarrayx.filter.wiener.wiener_filter_eigen">wiener_filter_eigen</a></code></li>
 <li><code><a title="micarrayx.filter.wiener.wiener_filter_freq" href="#micarrayx.filter.wiener.wiener_filter_freq">wiener_filter_freq</a></code></li>
 </ul>
