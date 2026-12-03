@@ -189,3 +189,122 @@ FFT長と周波数は既定で伝達関数の `nfft`、`samplingRate` から取�
 
 仕様の参考: [Linux snd-aloop](https://github.com/torvalds/linux/blob/master/sound/drivers/Kconfig)、
 [PyAudio公式ドキュメント](https://people.csail.mit.edu/hubert/pyaudio/docs/)。
+
+## ブラウザへの配信・表示
+
+`sh 07run_online_music_server.sh` で仮想マイクを入力とする配信サーバー、
+`sh visualize/run.sh` でReactの表示画面を起動できます。
+設定方法とAPI仕様は [visualize/README.md](../visualize/README.md) を参照してください。
+
+配信確認用には `sh 07play_wav.sh` を使用できます。伝達関数に対応した90°方向の
+合成テストWAVを生成し、仮想マイクへループ送信します。
+`sh 07play_wav.sh WAV_FILE` で既存WAV、`--once` で一度だけの送信も可能です。
+`sh 07play_wav2.sh` は内容と声の異なる2つの同梱音声WAVを、0°と90°へ割り当てて同時に送信します。
+既定の合成長は8秒です。`sh 07play_wav2.sh first.wav second.wav` で手元の音声を指定でき、
+`TEST_WAV1`・`TEST_WAV2`、`TEST_DIRECTIONS`、`TEST_DURATION` でも入力・方向・長さを変更できます。
+入力は既定で各WAVのチャンネル0を使い、伝達関数のサンプルレートへ変換してから合成します。
+この場合は配信サーバーに `--music-src-num 2` を指定してください。
+`sh 07play_wav2_move.sh` は同じ2つの音声を、0°→30°→0°、90°→120°→90°と
+24秒かけて往復させ、ループ送信します。`--once` で一往復だけ送信できます。
+`TEST_DIRECTIONS` で開始方位、`MOVE_RANGES` で符号付き移動幅、`TEST_DURATION` で周期を変更できます。
+WAVは `temp/online_test2_move.wav`、時刻別の方向は `temp/online_test2_move.json` に保存します。
+詳細は [移動音源テスト](../visualize/README.md#2つの音源が少しずつ移動するテスト) を参照してください。
+サーバーは各定位方向をオンラインGSCで強調したモノラルPCM音声も配信し、
+Reactの「定位方向の強調信号」に方向別の波形・RMS・ピークを表示します。
+各方向の「この音声を再生」ボタンで、その強調音声をブラウザーから聴けます。
+再生する方向の切り替え、音量調整、停止ができ、表示の一時停止中も音声再生は続きます。
+サーバーは `LocalizationResult` を `TrackerResult` に変換して `source_id` を付けます。
+角度差10°以内・未検出1秒以内を既定として同じIDを保持し、GSCとブラウザー再生も継続します。
+`--tracker-max-diff`・`--tracker-min-interval` で調整できます。
+詳細は [音源追跡のAPI](../micarrayx/online/README.md) を参照してください。
+固定ビームは既定でDS型、`--gsc-mode mv` でMV型に変更できます。
+定位結果のみ配信する場合は `--no-gsc` を指定します。
+
+## 仮想マイクからのオンラインGSC
+
+`06run_online_filter_gsc_exaple.sh` はMUSIC版と同様に、受信開始を確認してから
+WAVを仮想マイクへ一度送信し、GSCの処理結果を保存します。
+同じLoopbackサブデバイスの受信処理は1つ起動してください。
+
+```sh
+conda activate micarrayx-test
+sh 06run_online_filter_gsc_exaple.sh
+
+# 入力と強調方向を指定する例
+sh 06run_online_filter_gsc_exaple.sh sample/tamago_rectf.zip sample/jinsei.wav --theta 90
+
+# MV型の固定ビームを使うGSCに変更
+sh 06run_online_filter_gsc_exaple.sh --mode mv --theta 90
+```
+
+既定の入力は `sample/jinsei.wav`、伝達関数は `sample/tamago_rectf.zip`、
+出力は `temp/online_gsc.wav` です。`PYTHON`、`LOOPBACK_CARD`、
+`LOOPBACK_SUBDEVICE`、`ONLINE_OUTPUT` の環境変数に対応します。
+出力は入力と同じサンプリング周波数のモノラル16bit PCM WAVです。
+録音開始後の無音と送信終了時の無音も含まれます。
+
+受信側だけを起動し、別プロセスからWAVを送ることもできます。
+
+```sh
+export ALSA_CONFIG_PATH="$PWD/virtual_mic/asound.conf"
+python -m micarrayx.online.filter_gsc sample/tamago_rectf.zip \
+    --device micarrayx_capture --theta 90 --output temp/online_gsc.wav
+# 別ターミナルで同じALSA設定を使い、sh 07play_wav2.sh などを実行
+```
+
+インストール後は `micarrayx-online-filter-gsc` コマンドも利用できます。
+受信側は `Ctrl-C` または `--duration 秒数` で終了します。
+`--stop-file` は送信完了通知用で、指定ファイルが現れると入力を止めて
+受信済みキューを最後まで処理します。終了時には重複窓の末尾も書き出し、
+保存サンプル数を実際に処理した入力サンプル数へ揃えます。
+
+主な処理オプションは次のとおりです。
+
+| オプション | 既定値 | 意味 |
+| --- | --- | --- |
+| `--theta` | `0` | 強調する方位角（度、伝達関数内の最寄り方向） |
+| `--mode` | `ds` | GSCの固定ビーム。`ds` はDS型、`mv` は最小分散型 |
+| `--filter-win-size` | `50` | 係数の学習に使う直近のSTFTフレーム数（2以上） |
+| `--filter-step` | `10` | 係数を更新するSTFTフレーム間隔 |
+| `--stft-win-size` | 伝達関数の `nfft` | FFT長 |
+| `--stft-step` | `128` | STFTのサンプルシフト |
+| `--chunk-size` | `1024` | 音声入力のブロック長 |
+| `--sample-width` | `2` | 入力PCMのバイト数。送信WAVに合わせる |
+
+最初の学習窓が揃うまでは固定DSビームを使い、その後は過去・現在のフレームから
+係数を更新します。オンライン処理は移動窓で学習するため、録音全体から一度だけ
+学習する一括GSCとは係数が異なります。
+MV型でも、無音などでMV係数を求められない周波数ビンにはDSビームを使用し、
+無音の後に始まる音声の冒頭を保持します。
+FFT長512・シフト128・16kHzでは、モデル更新間隔は80ms、初回学習には424msの音声を使います。
+STFTの蓄積遅延は384サンプルで、音声デバイスのバッファ時間や計算時間は別途加わります。
+処理が追いつかない場合は `--filter-step` を増やすなどで調整します。
+
+### GSCのPython APIと実装の分担
+
+- `micarrayx/filter/gsc.py` の `GSCFilter` がGSCの計算本体です。
+  伝達関数の方向選択、固定ビーム、ブロッキング行列、共分散推定、適応雑音除去を持ちます。
+  `fit(spec)` と `apply(spec)` は `(channel, frame, frequency)` の配列を扱います。
+  既存の `micarrayx-filter-gsc` もこのクラスを使用します。
+- `micarrayx/online/gsc.py` の `OnlineGSC` は入力バッファ、STFT、学習窓の更新タイミング、
+  逆STFTの重なり加算と末尾処理を担当します。
+- `micarrayx/online/filter_gsc.py` はデバイス入力、WAVへの逐次書き込み、終了通知を担当します。
+
+```python
+from hark_tf.read_mat import read_hark_tf
+from micarrayx.online import OnlineGSC, PyAudioCapture
+
+processor = OnlineGSC(read_hark_tf("sample/tamago_rectf.zip"), theta=90, mode="ds")
+try:
+    with PyAudioCapture(channels=processor.channels, sample_rate=processor.sample_rate) as capture:
+        for block in capture:
+            mono = processor.process(block)  # (1, 出力サンプル数)、入力は正規化された実数配列
+            # monoを保存先や後続の処理へ渡す
+except KeyboardInterrupt:
+    pass
+finally:
+    tail = processor.flush()  # 必ず最後に末尾の音声も渡す
+```
+
+`process()` の入力ブロック長は任意です。`flush()` 後に新しい音声を処理する場合は
+`reset()` で係数・バッファを初期化してください。

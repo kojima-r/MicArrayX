@@ -1,0 +1,531 @@
+"""HTTP/SSE server for a shared ALSA microphone and incremental MUSIC processing.
+
+GET /api/events streams config, status, frame, enhanced mono audio and transcription events. Each frame contains
+TrackerResult.to_dict(include_spectrum=True), channel levels, and timing.
+GET /api/config and /api/status provide JSON snapshots; /health reports health.
+PATCH /api/config atomically changes localization/tracking parameters.
+GET/PATCH /api/transcription snapshots/controls per-source opt-in transcription.
+Only one capture/processing worker runs, independently of browser connections.
+"""
+
+import argparse
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import logging
+import math
+from queue import Empty, Full, Queue
+import signal
+import threading
+import time
+from urllib.parse import urlsplit
+import uuid
+
+import numpy as np
+from hark_tf.read_mat import read_hark_tf
+
+from .audio import PyAudioCapture, print_devices
+from .enhancement import DirectionalGSCBank
+from .music import OnlineMUSIC
+from .tracker import SourceTracker
+from .transcription import SourceTranscriber
+
+LOGGER = logging.getLogger(__name__)
+
+
+def channel_levels(block, *, sample_width=2):
+    """Per-channel normalized PCM levels, with a finite -120 dBFS silence floor."""
+    rms = np.sqrt(np.mean(np.square(block), axis=1))
+    peaks = np.max(np.abs(block), axis=1)
+    positive_full_scale = 1 - 2 ** -(sample_width * 8 - 1)
+    return [{"channel": i, "rms_dbfs": float(20 * np.log10(max(rms[i], 1e-6))),
+             "peak_dbfs": float(20 * np.log10(max(peaks[i], 1e-6))),
+             "clipping": bool(peaks[i] >= positive_full_scale)} for i in range(block.shape[0])]
+
+
+class OnlineMusicService:
+    """Own the audio worker and bounded queues for any number of SSE viewers.
+
+    Slow viewers lose old outgoing events, never capture/processing samples.
+    Frame and per-direction audio sequence numbers expose transport gaps.
+    capture_factory is injectable for tests and alternate streaming inputs.
+    """
+
+    def __init__(self, localizer, *, device="micarrayx_capture", sample_width=2,
+                 chunk_size=1024, queue_size=64, client_queue_size=32, capture_factory=None,
+                 gsc_enabled=True, gsc_mode="ds", gsc_win_size=50, gsc_step=10,
+                 tracker_max_diff=10., tracker_min_interval=1.,
+                 transcription_options=None):
+        if not isinstance(client_queue_size, int) or client_queue_size < 1:
+            raise ValueError("client_queue_size must be a positive integer")
+        self.localizer = localizer
+        self.tracker = SourceTracker(max_diff=tracker_max_diff, min_interval=tracker_min_interval)
+        self.enhancer = (DirectionalGSCBank(
+            localizer.tf_config, max_sources=localizer.src_num, mode=gsc_mode,
+            sample_rate=localizer.sample_rate, fft_len=localizer.fft_len,
+            stft_step=localizer.stft_step, filter_win_size=gsc_win_size,
+            filter_step=gsc_step) if gsc_enabled else None)
+        self.capture_options = dict(device=device, channels=localizer.channels,
+                                    sample_rate=localizer.sample_rate, sample_width=sample_width,
+                                    chunk_size=chunk_size, queue_size=queue_size)
+        self.capture_factory = capture_factory or PyAudioCapture
+        self.client_queue_size = client_queue_size
+        self.stream_id = str(uuid.uuid4())
+        self._lock = threading.RLock()
+        self._processing_lock = threading.RLock()
+        self.transcriber = SourceTranscriber(self.stream_id, self._publish, self._lock,
+                                             enabled=gsc_enabled, **(transcription_options or {}))
+        self._subscribers = set()
+        self._thread = None
+        self.stopping = threading.Event()
+        self.finished = threading.Event()
+        self._state = "starting"
+        self._error = None
+        self._sequence = 0
+        self._latest = None
+        self._latest_audio = {}
+        self._started_at = None
+        directions = []
+        for key, entry in localizer.tf_config["tf"].items():
+            x, y, z = map(float, entry["position"])
+            directions.append({"id": int(key), "position": [x, y, z],
+                               "azimuth_deg": math.degrees(math.atan2(y, x)),
+                               "elevation_deg": math.degrees(math.atan2(z, math.hypot(x, y)))})
+        self.config = {
+            "protocol_version": 3, "stream_id": self.stream_id, "device": str(device),
+            "config_revision": 0,
+            "parameters": {"min_freq": localizer.min_freq, "max_freq": localizer.max_freq,
+                           "music_src_num": localizer.src_num, "thresh": localizer.threshold,
+                           "max_diff_deg": self.tracker.max_diff,
+                           "min_interval_seconds": self.tracker.min_interval},
+            "channels": localizer.channels, "sample_rate": localizer.sample_rate,
+            "sample_width": sample_width, "fft_len": localizer.fft_len,
+            "stft_step": localizer.stft_step, "music_win_size": localizer.music_win_size,
+            "music_step": localizer.music_step, "src_num": localizer.src_num,
+            "threshold_db": localizer.threshold, "weight_type": localizer.weight_type,
+            "min_freq": localizer.min_bin * localizer.df,
+            "max_freq_exclusive": localizer.max_bin * localizer.df,
+            "update_interval_seconds": localizer.music_step * localizer.stft_step / localizer.sample_rate,
+            "directions": directions,
+            "tracker": {"max_diff_deg": self.tracker.max_diff,
+                        "min_interval_seconds": self.tracker.min_interval,
+                        "angular_distance": "3d", "silence_basis": "missing_localization"},
+            "gsc": {"enabled": bool(gsc_enabled), "mode": gsc_mode,
+                    "filter_win_size": gsc_win_size, "filter_step": gsc_step,
+                    "encoding": "pcm_s16le", "channels": 1,
+                    "latency_samples": self.enhancer.latency_samples if self.enhancer else 0,
+                    "pre_roll_samples": self.enhancer.history_samples if self.enhancer else 0},
+            "transcription": self.transcriber.capability(),
+        }
+
+    def update_transcription(self, changes):
+        """Enable/disable a live source's transcription, shared by all viewers."""
+        if not isinstance(changes, dict) or set(changes) != {"stream_id", "audio_stream_id", "enabled"}:
+            raise ValueError("Supply stream_id, audio_stream_id and enabled")
+        if changes["stream_id"] != self.stream_id:
+            raise ValueError("The audio server has restarted; reconnect before enabling transcription")
+        key, enabled = changes["audio_stream_id"], changes["enabled"]
+        if not isinstance(key, str) or not key or len(key) > 128 or not isinstance(enabled, bool):
+            raise ValueError("audio_stream_id must be a string and enabled must be a boolean")
+        with self._processing_lock:
+            if enabled and self._state != "running":
+                raise ValueError("Audio capture is not running")
+            targets = self.enhancer.targets if self.enhancer else []
+            target = next((item for item in targets if item["audio_stream_id"] == key), None)
+            if enabled and target is None:
+                raise ValueError("This enhanced source is no longer active")
+            if target:
+                target = {**target, "sample_rate": self.localizer.sample_rate}
+            return self.transcriber.select(key, enabled, target)
+
+    def configuration(self):
+        """Return the current immutable-by-replacement configuration snapshot."""
+        with self._lock:
+            return self.config
+
+    def update_parameters(self, changes):
+        """Apply an atomic patch between input blocks and notify all viewers.
+
+        No device, STFT, GSC or tracker clock is restarted. Lock ordering is
+        processing first, publication second; HTTP status reads remain cheap.
+        """
+        if not isinstance(changes, dict) or not changes:
+            raise ValueError("Supply a nonempty JSON object of parameters")
+        normalized = {}
+        allowed = {"min_freq", "max_freq", "music_src_num", "thresh",
+                   "max_diff_deg", "min_interval_seconds"}
+        for key, value in changes.items():
+            if not isinstance(key, str):
+                raise ValueError("Parameter names must be strings")
+            name = key.replace("-", "_")
+            if name not in allowed or name in normalized:
+                raise ValueError(f"Unknown or duplicate parameter: {key}")
+            try:
+                finite = math.isfinite(value)
+            except (TypeError, OverflowError):
+                finite = False
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not finite:
+                raise ValueError(f"{key} must be a finite number")
+            normalized[name] = value
+        with self._processing_lock:
+            current = self.configuration()
+            parameters = {**current["parameters"], **normalized}
+            localizer = self.localizer
+            low, high = localizer.validate_parameters(
+                min_freq=parameters["min_freq"], max_freq=parameters["max_freq"],
+                src_num=parameters["music_src_num"], threshold=parameters["thresh"])
+            validated_tracker = SourceTracker(max_diff=parameters["max_diff_deg"],
+                                               min_interval=parameters["min_interval_seconds"])
+            if parameters == current["parameters"]:
+                return current
+            # All validation finishes before any live state is changed.
+            localizer.configure(min_freq=parameters["min_freq"], max_freq=parameters["max_freq"],
+                                src_num=parameters["music_src_num"], threshold=parameters["thresh"])
+            self.tracker.configure(max_diff=validated_tracker.max_diff,
+                                   min_interval=validated_tracker.min_interval)
+            if self.enhancer:
+                self.enhancer.max_sources = localizer.src_num
+            parameters = {key: int(value) if key == "music_src_num" else float(value)
+                          for key, value in parameters.items()}
+            updated = {**current, "config_revision": current["config_revision"] + 1,
+                       "parameters": parameters, "src_num": localizer.src_num,
+                       "threshold_db": localizer.threshold, "min_freq": low * localizer.df,
+                       "max_freq_exclusive": high * localizer.df,
+                       "tracker": {**current["tracker"], "max_diff_deg": self.tracker.max_diff,
+                                   "min_interval_seconds": self.tracker.min_interval}}
+            with self._lock:
+                self.config = updated
+                self._publish("config", updated)
+            return updated
+
+    def status(self):
+        with self._lock:
+            return {"stream_id": self.stream_id, "state": self._state, "error": self._error,
+                    "sequence": self._sequence, "clients": len(self._subscribers),
+                    "started_at": self._started_at}
+
+    def _publish(self, event, payload):
+        # Serialize once, outside the audio callback, for all connected clients.
+        message = (event, json.dumps(payload, ensure_ascii=False, allow_nan=False))
+        with self._lock:
+            for queue in self._subscribers:
+                try:
+                    queue.put_nowait(message)
+                except Full:
+                    try:
+                        queue.get_nowait()
+                    except Empty:
+                        pass
+                    queue.put_nowait(message)
+
+    def _set_state(self, state, error=None):
+        with self._lock:
+            self._state, self._error = state, error
+            self._publish("status", self.status())
+
+    def subscribe(self):
+        """Return a queue and an atomic initial snapshot for a new viewer."""
+        with self._lock:
+            queue = Queue(maxsize=self.client_queue_size)
+            self._subscribers.add(queue)
+            initial = [("config", self.config), ("status", self.status())]
+            if self._latest is not None:
+                initial.append(("frame", self._latest))
+                initial.extend(("audio", packet) for packet in self._latest_audio.values())
+            initial.append(("transcription", self.transcriber.snapshot()))
+            return queue, initial
+
+    def unsubscribe(self, queue):
+        with self._lock:
+            self._subscribers.discard(queue)
+
+    def start(self):
+        with self._lock:
+            if self._thread is not None:
+                raise RuntimeError("The audio service can only be started once")
+            self._thread = threading.Thread(target=self._run, name="micarrayx-audio", daemon=True)
+            self._thread.start()
+
+    def _publish_audio(self, packets):
+        for packet in packets:
+            payload = {**packet, "stream_id": self.stream_id, "published_at": time.time(),
+                       "config_revision": self.config["config_revision"]}
+            with self._lock:
+                self._latest_audio[packet["source_id"]] = payload
+                self._publish("audio", payload)
+            self.transcriber.feed(payload)
+
+    def _run(self):
+        try:
+            with self.capture_factory(**self.capture_options) as capture:
+                with self._lock:
+                    self._started_at = datetime.now(timezone.utc).isoformat()
+                self._set_state("running")
+                for block in capture:
+                    if self.stopping.is_set():
+                        break
+                    with self._processing_lock:
+                        self._process_block(block)
+            with self._processing_lock:
+                if self.enhancer:
+                    self._publish_audio(self.enhancer.flush())
+            self._set_state("stopped")
+        except Exception as exc:
+            LOGGER.exception("Audio processing failed")
+            self._set_state("error", str(exc))
+        finally:
+            self.transcriber.finish()
+            self.finished.set()
+
+    def _process_block(self, block):
+        started = time.perf_counter()
+        results = self.localizer.process(block)
+        music_ms = (time.perf_counter() - started) * 1000
+        levels = channel_levels(block, sample_width=self.capture_options["sample_width"])
+        # A capture block may contain several MUSIC windows. Advance
+        # GSC only as far as each result before changing its targets.
+        block_start = self.enhancer.input_samples if self.enhancer else 0
+        offset = 0
+        for result in results:
+            tracked = self.tracker.process(result)
+            gsc_started = time.perf_counter()
+            initial_audio = []
+            if self.enhancer:
+                end = result.sample_end - block_start
+                self._publish_audio(self.enhancer.feed(block[:, offset:end]))
+                offset = end
+                ended, initial_audio = self.enhancer.set_targets(tracked)
+                self._publish_audio(ended)
+            gsc_ms = (time.perf_counter() - gsc_started) * 1000
+            with self._lock:
+                self._sequence += 1
+                frame = {"stream_id": self.stream_id, "sequence": self._sequence,
+                         "config_revision": self.config["config_revision"],
+                         "transcription_revision": self.transcriber.revision,
+                         "published_at": time.time(), "result": tracked.to_dict(include_spectrum=True),
+                         "levels": levels, "processing_ms": music_ms / len(results),
+                         "gsc_processing_ms": gsc_ms,
+                         "enhanced_sources": self.enhancer.targets if self.enhancer else []}
+                self._latest = frame
+                active = {source["source_id"] for source in frame["enhanced_sources"]}
+                self._latest_audio = {key: packet for key, packet in self._latest_audio.items()
+                                      if key in active}
+                self._publish("frame", frame)
+            self._publish_audio(initial_audio)
+        if self.enhancer:
+            self._publish_audio(self.enhancer.feed(block[:, offset:]))
+
+    def stop(self):
+        self.stopping.set()
+        self.transcriber.finish()
+        if self._thread is not None:
+            self._thread.join(timeout=10)
+            if self._thread.is_alive():
+                LOGGER.warning("Audio worker has not stopped yet")
+        else:
+            self.finished.set()
+
+
+class MusicHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, address, service, *, heartbeat_seconds=5):
+        self.service = service
+        self.heartbeat_seconds = heartbeat_seconds
+        super().__init__(address, MusicRequestHandler)
+
+
+class MusicRequestHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def _headers(self, code, content_type):
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, PATCH, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Cache-Control", "no-store")
+
+    def _json(self, code, value):
+        data = json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        self._headers(code, "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_OPTIONS(self):
+        self._headers(204, "text/plain")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_PATCH(self):
+        path = urlsplit(self.path).path
+        if path not in ("/api/config", "/api/transcription"):
+            self.close_connection = True
+            self._json(404, {"error": "Not found"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "-1"))
+        except ValueError:
+            length = -1
+        if not 0 <= length <= 16384:
+            self.close_connection = True
+            self._json(413 if length > 16384 else 411,
+                       {"error": "A Content-Length between 0 and 16384 bytes is required"})
+            return
+        if self.headers.get_content_type() != "application/json":
+            self.close_connection = True
+            self._json(415, {"error": "Content-Type must be application/json"})
+            return
+        try:
+            self.connection.settimeout(5)
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError("Incomplete JSON body")
+            changes = json.loads(raw.decode("utf-8"))
+            update = (self.server.service.update_transcription if path == "/api/transcription"
+                      else self.server.service.update_parameters)
+            updated = update(changes)
+        except (ValueError, UnicodeDecodeError) as exc:
+            self._json(400, {"error": str(exc)})
+        except (TimeoutError, OSError):
+            self.close_connection = True
+        else:
+            self._json(200, updated)
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        service = self.server.service
+        if path == "/api/events":
+            self._events()
+        elif path == "/api/config":
+            self._json(200, service.configuration())
+        elif path == "/api/transcription":
+            self._json(200, service.transcriber.snapshot())
+        elif path in ("/api/status", "/health"):
+            status = service.status()
+            self._json(503 if path == "/health" and status["state"] == "error" else 200, status)
+        elif path == "/":
+            self._json(200, {"name": "MicArrayX online MUSIC", "events": "/api/events",
+                             "frontend": "Start visualize/run.sh to open the React UI"})
+        else:
+            self._json(404, {"error": "Not found"})
+
+    def _events(self):
+        service = self.server.service
+        queue, initial = service.subscribe()
+        try:
+            self.connection.settimeout(10)
+            self._headers(200, "text/event-stream; charset=utf-8")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
+            self.wfile.write(b"retry: 1500\n\n")
+            for event, payload in initial:
+                self._write_event(event, json.dumps(payload, ensure_ascii=False, allow_nan=False))
+            self.wfile.flush()
+            while not (service.stopping.is_set() and service.finished.is_set() and queue.empty()):
+                try:
+                    event, data = queue.get(timeout=self.server.heartbeat_seconds)
+                except Empty:
+                    self.wfile.write(b": heartbeat\n\n")
+                else:
+                    self._write_event(event, data)
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+            pass
+        finally:
+            self.close_connection = True
+            service.unsubscribe(queue)
+
+    def _write_event(self, event, data):
+        self.wfile.write(f"event: {event}\ndata: {data}\n\n".encode("utf-8"))
+
+    def log_message(self, message, *args):
+        LOGGER.info("%s %s", self.address_string(), message % args)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Stream ALSA localization, MUSIC spectra and directional GSC audio over HTTP/SSE")
+    parser.add_argument("tf_filename", nargs="?", help="HARK transfer-function archive (.zip)")
+    parser.add_argument("--list-devices", action="store_true")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--device", default="micarrayx_capture")
+    parser.add_argument("--sample-rate", type=int)
+    parser.add_argument("--sample-width", type=int, choices=(1, 2, 3, 4), default=2)
+    parser.add_argument("--chunk-size", type=int, default=1024)
+    parser.add_argument("--queue-size", type=int, default=64)
+    parser.add_argument("--client-queue-size", type=int, default=32)
+    parser.add_argument("--stft-win-size", type=int)
+    parser.add_argument("--stft-step", type=int, default=128)
+    parser.add_argument("--min-freq", type=float, default=300)
+    parser.add_argument("--max-freq", type=float, default=8000)
+    parser.add_argument("--music-src-num", type=int, default=2)
+    parser.add_argument("--music-win-size", type=int, default=50)
+    parser.add_argument("--music-step", type=int, default=50)
+    parser.add_argument("--music-weight-type", choices=("uniform", "A"), default="uniform")
+    parser.add_argument("--thresh", type=float, default=33)
+    parser.add_argument("--tracker-max-diff", "--max-diff", type=float, default=10.,
+                        help="Maximum 3-D direction difference for matching a source (degrees)")
+    parser.add_argument("--tracker-min-interval", "--min-interval", type=float, default=1.,
+                        help="Keep source IDs through undetected intervals up to this many seconds")
+    parser.add_argument("--gsc-mode", choices=("ds", "mv"), default="ds")
+    parser.add_argument("--gsc-win-size", type=int, default=50)
+    parser.add_argument("--gsc-step", type=int, default=10)
+    parser.add_argument("--no-gsc", action="store_true", help="Disable directional audio enhancement and audio events")
+    parser.add_argument("--transcription-threshold-db", type=float, default=-45.,
+                        help="Local transcription energy gate in dBFS (default: -45)")
+    parser.add_argument("--transcription-silence", type=float, default=.6,
+                        help="Quiet seconds before committing a transcription turn (default: 0.6)")
+    parser.add_argument("--transcription-max-turn", type=float, default=12.,
+                        help="Maximum transcription turn duration in seconds (default: 12)")
+    args = parser.parse_args(argv)
+    if not args.list_devices and not args.tf_filename:
+        parser.error("TF_FILE is required unless --list-devices is used")
+    if not 1 <= args.port <= 65535:
+        parser.error("--port must be between 1 and 65535")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    service = server = None
+    previous_sigterm = signal.getsignal(signal.SIGTERM)
+    try:
+        if args.list_devices:
+            print_devices()
+            return
+        localizer = OnlineMUSIC(read_hark_tf(args.tf_filename), sample_rate=args.sample_rate,
+                                fft_len=args.stft_win_size, stft_step=args.stft_step,
+                                min_freq=args.min_freq, max_freq=args.max_freq,
+                                src_num=args.music_src_num, music_win_size=args.music_win_size,
+                                music_step=args.music_step, weight_type=args.music_weight_type,
+                                threshold=args.thresh)
+        service = OnlineMusicService(localizer, device=args.device, sample_width=args.sample_width,
+                                     chunk_size=args.chunk_size, queue_size=args.queue_size,
+                                     client_queue_size=args.client_queue_size,
+                                     gsc_enabled=not args.no_gsc, gsc_mode=args.gsc_mode,
+                                     gsc_win_size=args.gsc_win_size, gsc_step=args.gsc_step,
+                                     tracker_max_diff=args.tracker_max_diff,
+                                     tracker_min_interval=args.tracker_min_interval,
+                                     transcription_options={"threshold_db": args.transcription_threshold_db,
+                                                            "silence_seconds": args.transcription_silence,
+                                                            "max_seconds": args.transcription_max_turn})
+        server = MusicHTTPServer((args.host, args.port), service)
+        def terminate(signum, frame):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGTERM, terminate)
+        service.start()
+        LOGGER.info("MUSIC server: http://%s:%s (SSE: /api/events)", args.host, args.port)
+        server.serve_forever(poll_interval=0.2)
+    except KeyboardInterrupt:
+        LOGGER.info("Stopping MUSIC server")
+    except (OSError, ValueError, RuntimeError) as exc:
+        parser.exit(1, f"{parser.prog}: {exc}\n")
+    finally:
+        if service is not None:
+            service.stop()
+        if server is not None:
+            server.server_close()
+        signal.signal(signal.SIGTERM, previous_sigterm)
+
+
+if __name__ == "__main__":
+    main()

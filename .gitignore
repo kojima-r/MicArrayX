@@ -7,4 +7,13 @@ build/
 dist/
 virtual_mic/asound.conf
 temp/online_music.jsonl
+temp/online_test.wav
+temp/online_test2.wav
+temp/online_test2_move.wav
+temp/online_test2_move.json
+temp/online_gsc.wav
+visualize/node_modules/
+visualize/dist/
+visualize/playwright-report/
+visualize/test-results/
 

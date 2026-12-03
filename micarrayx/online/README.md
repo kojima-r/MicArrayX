@@ -1,0 +1,176 @@
+# 逐次定位・音源追跡・GSC
+
+`OnlineMUSIC.process()` が返す `LocalizationResult` を `SourceTracker.process()` に渡すと、
+音源ごとに `source_id` を付けた `TrackerResult` を取得できます。
+
+```python
+from hark_tf.read_mat import read_hark_tf
+from micarrayx.online import OnlineMUSIC, SourceTracker
+from micarrayx.online.enhancement import DirectionalGSCBank
+
+tf = read_hark_tf("sample/tamago_rectf.zip")
+music = OnlineMUSIC(tf, src_num=2, threshold=33)
+tracker = SourceTracker(max_diff=10, min_interval=1.0)
+gsc = DirectionalGSCBank(tf, max_sources=2,
+                         sample_rate=music.sample_rate, fft_len=music.fft_len,
+                         stft_step=music.stft_step)
+
+# block は正規化された (channel, sample) の連続する入力データ。
+# 1ブロックに複数の定位時刻がある場合も、その時刻までGSCを進める。
+def process(block):
+    start = gsc.input_samples
+    offset = 0
+    for localization in music.process(block):
+        end = localization.sample_end - start
+        audio = gsc.feed(block[:, offset:end])
+        tracked = tracker.process(localization)
+        ended, initial = gsc.set_targets(tracked)
+        yield tracked, audio + ended + initial
+        offset = end
+    # 定位結果が出ないブロックにも音声の入出力がある。
+    audio = gsc.feed(block[:, offset:])
+    if audio:
+        yield None, audio
+```
+
+入力終了時は `gsc.flush()` の音声も処理してください。
+新しい録音を始める場合は各処理器を作り直すか、MUSICとトラッカーを `reset()` し、GSCバンクを作り直します。
+
+## 追跡条件
+
+- `max_diff`：対応付けできる角度差の上限。単位は度、既定値は10°です。
+  方位角・仰角から求める3次元の最短角度差を使い、±180°の境界も扱います。
+- `min_interval`：同じIDを保持する未検出区間の上限。単位は秒、既定値は1秒です。
+  閾値と等しい場合も保持し、超えた場合は新しいIDになります。
+- 複数音源は、角度条件内で対応できる数を最大化し、角度差の合計が最小になる1対1の割り当てを行います。
+- IDは録音ごとに0から増加し、失効したIDは `reset()` まで再利用しません。
+
+ここでの無音は `LocalizationResult.sources` から音源が検出されない状態です。
+音声波形のRMSに基づくVAD判定ではありません。
+定位窓を検出区間 `[sample_start, sample_end)` として扱い、
+再検出時の空白は `max(0, 新しいsample_start - 最後に検出したsample_end)` で計算します。
+未検出のままでは、現在の `sample_end` が最後の検出終端から `min_interval` 秒を超えた時点で失効します。
+時刻にはサンプル数を使い、処理速度や通信遅延には依存しません。
+
+## TrackerResult
+
+`TrackerResult` は `LocalizationResult` を継承し、元のサンプル時刻・スペクトルを保持します。
+
+| フィールド | 内容 |
+| --- | --- |
+| `sources` | 今回検出した音源。元の方向情報に `source_id` を追加 |
+| `tracks` | 保持中の全音源。未検出中も最後の方向を保持 |
+| `tracks[].detected` | 今回の窓で検出された場合は `True` |
+| `tracks[].last_seen_sample` | 最後に検出した窓の排他的な終端 |
+| `tracks[].silence_seconds` | 最後の検出終端からの未検出時間。検出中は0 |
+| `expired_source_ids` | 今回失効したID |
+
+`to_dict(include_spectrum=True)` でJSON向けの辞書へ変換できます。
+`SourceTracker` はサンプル時刻が増加する順に、同じサンプルレートで結果を受け取る必要があります。
+
+## GSCとの接続
+
+`DirectionalGSCBank.set_targets()` は `TrackerResult` を受け取り、`tracks` の `source_id` ごとに
+独立した `OnlineGSC` と `audio_stream_id` を保持します。単なる音源のリストは受け付けません。
+定位結果の `sample_end` まで `feed()` で入力を進めてから渡してください。
+`max_sources` は同時検出数の上限で、未検出中に保持するトラック数とは区別します。
+
+同じ `source_id` は、短い未検出区間でも同じGSC処理器・音声ストリーム・連番を引き継ぎます。
+方向IDが変化した場合は `OnlineGSC.retarget()` により、過去の生STFT窓を使って
+新しいステアリング・ブロッキング行列に対する係数を計算します。
+STFTの重なり、学習窓、サンプルカウンター、合成途中の出力はリセットしません。
+同じ方向IDであれば係数の再初期化も行いません。
+アルゴリズム本体は `micarrayx/filter/gsc.py`、逐次状態の管理は `micarrayx/online/` にあります。
+
+未検出区間も最後の方向で入力を処理します。IDが失効したときだけ末尾を送って処理器を破棄します。
+したがって、現在の検出数より強調信号の数が多くなる場合があります。
+短い未検出の後でも同じ音声ストリームが続き、失効後の再検出には新しいID・ストリームを割り当てます。
+
+## サーバー
+
+```sh
+sh 07run_online_music_server.sh --music-src-num 2 \
+    --tracker-max-diff 10 --tracker-min-interval 1.0
+```
+
+`--max-diff`・`--min-interval` も同じオプションの別名です。
+SSEの `frame.result` は `TrackerResult` の辞書、`audio` は `source_id` 付きの強調信号です。
+Reactでも音源IDを表示し、ID保持中は方向変更・未検出をまたいで再生を継続します。
+
+## 動作中の設定変更
+
+`PATCH /api/config`で`min_freq`、`max_freq`、`music_src_num`、`thresh`、
+`max_diff_deg`、`min_interval_seconds`を部分更新できます。Reactの設定欄もこのAPIを使います。
+検証が完了したパッチだけを入力ブロック間で反映し、次の完全なSTFTフレームで結果を更新します。
+設定の世代は`config_revision`で識別し、SSEの`config`イベントで全接続へ通知します。
+
+`OnlineMUSIC.configure(min_freq=..., max_freq=..., src_num=..., threshold=...)`は
+全周波数のSTFT履歴とサンプル時刻を保持して設定を変えます。
+`request_update()`は、通常のMUSIC更新周期を待たずに次のフレームで結果を要求します。
+`SourceTracker.configure(max_diff=..., min_interval=...)`も既存の音源ID・履歴を保持します。
+サーバーはこれらとGSCの同時検出数を同じロックの中で更新します。
+
+## 強調音声のリアルタイム書き起こし
+
+```sh
+python -m pip install -e '.[online,transcription]'
+# サーバーを起動するシェルでOPENAI_API_KEYを設定してください。
+# キーをReactの環境変数やソースコードへ記入しないでください。
+sh 07run_online_music_server.sh --music-src-num 2
+```
+
+Reactの各音源カードにある「テキスト化」をチェックすると、その音源のGSC強調信号を
+`gpt-live-transcribe`へ逐次送信します。初期状態は全音源でOFFで、OFFの音源は送信しません。
+APIキーが未設定、追加依存が未導入、GSC無効の場合はUIに理由を表示します。
+キーはPythonプロセスだけで使用し、HTTP/SSEには含めません。
+
+`micarrayx/online/transcription.py`が音源ごとに独立したWebSocket接続とキューを持ち、
+モノラルPCM16を状態付きFIRで24 kHzへ変換します。APIの途中結果は随時表示し、
+アプリ側のRMS判定で発話終了時に`input_audio_buffer.commit`を送り、確定結果へ置き換えます。
+`gpt-live-transcribe`には`server_vad`を設定しません。
+無音判定は追跡の未検出判定とは別で、既定値はRMS −45 dBFS未満が0.6秒です。
+連続発話も最大12秒で区切り、発話前の200 msを含めます。
+
+```sh
+sh 07run_online_music_server.sh --music-src-num 2 \
+    --transcription-threshold-db -45 --transcription-silence 0.6 \
+    --transcription-max-turn 12
+```
+
+同じ`source_id`と`audio_stream_id`は方向変更・短い未検出区間でも同じ接続を保ちます。
+ID失効時には最後の発話を確定し、新しい音源IDの送信はユーザーが有効にするまで開始しません。
+終了した音源の書き起こしもReactに残します。停止操作後は未送信キューを破棄し、
+既に送った発話の確定結果を最大8秒待ちます。停止時の未送信末尾は書き起こし対象外です。
+APIエラー・キュー上限超過・音声の不連続があれば、その音源の送信を停止して理由を表示します。
+自動再試行は行わず、再度チェックして再開します。定位・GSC・他音源の送信は継続します。
+
+設定・結果は同じPythonサーバーに接続した全画面で共有します。
+表示一時停止やブラウザーを閉じる操作では送信を止めません。チェックを外すかサーバーを停止してください。
+音声を送信した分はOpenAI APIの利用対象になります。
+同時接続は最大8音源、キューは各音源5秒または256パケット、
+表示履歴は最大20セッション・各20発話です。永続保存は行いません。
+
+### 書き起こしのHTTP/SSE
+
+`GET /api/config`の`transcription`に利用可否とモデル名を含めます。
+`GET /api/transcription`で現在の状態を取得します。有効化・無効化には以下を送ります。
+
+```http
+PATCH /api/transcription
+Content-Type: application/json
+
+{"stream_id":"現在のサーバーID","audio_stream_id":"選択した強調音声ID","enabled":true}
+```
+
+成功時の応答とSSEの`transcription`イベントは同じスナップショット形式です。
+`sessions[]`には`source_id`、`audio_stream_id`、`session_id`、`enabled`、
+`state`（`connecting/streaming/finishing/stopped/error`）、`error`、`utterances`を含めます。
+各発話は`item_id`、`order`（commit受付前はnull）、`text`、`final`を持ち、
+確定通知の到着順に依存せず対応する発話だけを更新します。
+スナップショットの`revision`を`frame.transcription_revision`にも載せ、
+Reactは通知欠落時にHTTPから再同期します。接続し直した画面にも現在の結果を送ります。
+
+実装は[OpenAI Realtime transcription](https://developers.openai.com/api/docs/guides/realtime-transcription)に従います。
+`tests/test_online_transcription.py`ではローカルの模擬WebSocket APIを使用し、
+実APIのキー・課金なしでPCM変換、2音源の分離、途中/確定結果、停止、エラーを検証します。
+実APIの認識品質確認には、利用可能なキーを設定したサーバーで実音声を流してください。

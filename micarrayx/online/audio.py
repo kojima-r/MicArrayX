@@ -184,7 +184,7 @@ class PyAudioCapture:
         pa = _pyaudio()
         if status:
             self._error = RuntimeError(f"Audio capture discontinuity (PortAudio status {status}); "
-                                       "increase chunk_size or reduce MUSIC processing load")
+                                       "increase chunk_size or reduce processing load")
             return None, pa.paAbort
         if data is None or len(data) != frame_count * self.channels * self.sample_width:
             self._error = RuntimeError("Audio capture returned an incomplete PCM block")
@@ -192,8 +192,8 @@ class PyAudioCapture:
         try:
             self._queue.put_nowait(data)
         except Full:
-            self._error = RuntimeError("Audio capture queue is full; MUSIC cannot keep up. "
-                                       "Increase music_step or queue_size, or reduce the frequency range.")
+            self._error = RuntimeError("Audio capture queue is full; processing cannot keep up. "
+                                       "Increase the processing update interval or queue_size, or reduce the load.")
             return None, pa.paAbort
         return None, pa.paContinue
 

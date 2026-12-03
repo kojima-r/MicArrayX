@@ -25,7 +25,7 @@ import micarrayx
 from hark_tf.read_mat import read_hark_tf
 from hark_tf.read_param import read_hark_tf_param
 
-from micarrayx.filter.filter_aux import estimate_correlation, estimate_self_correlation, save_sidelobe
+from micarrayx.filter.filter_aux import estimate_correlation, estimate_self_correlation, get_beam_vec, save_sidelobe
 
 
 def apply_filter_freq(spec1, w):
@@ -117,8 +117,48 @@ def apply_filter_eigen(spec1, w):
     return out_spec
 
 
+def steer_wiener_filter(weights, tf_config, theta, *, eigen=False):
+    """Steer a learned zero-degree Wiener filter by a HARK relative phase.
+
+    theta is an azimuth in degrees; the nearest available direction is used.
+    The learned reference/noise statistics are retained. For ordinary weights,
+    w_theta = D w_0; for a multichannel eigen filter, G_theta = D G_0 D^H.
+    D contains the steering phases relative to the nearest zero-degree entry.
+    Frequency axes begin at DC. Zero degrees returns unchanged coefficients.
+    """
+    if not np.isfinite(theta):
+        raise ValueError("theta must be finite")
+    weights = np.asarray(weights)
+    if (eigen and (weights.ndim != 4 or weights.shape[2] != weights.shape[3])) or (
+        not eigen and weights.ndim not in (2, 3)
+    ):
+        raise ValueError("invalid Wiener filter shape")
+    if theta % 360 == 0:
+        return weights.copy()
+    origin = micarrayx.nearest_direction_index(tf_config, 0)
+    target = micarrayx.nearest_direction_index(tf_config, np.deg2rad(theta))
+    if origin is None or target is None:
+        raise ValueError("transfer functions must contain direction candidates")
+    baseline = get_beam_vec(tf_config, origin)
+    steering = get_beam_vec(tf_config, target)
+    nfreq, channels = weights.shape[1:3] if eigen else weights.shape[:2]
+    if (baseline.shape != steering.shape or baseline.shape[0] < nfreq
+            or baseline.shape[1] != channels):
+        raise ValueError("transfer functions must match the filter channels and frequency bins")
+    baseline, steering = baseline[:nfreq], steering[:nfreq]
+    relative = np.ones((nfreq, channels), dtype=complex)
+    valid = (np.abs(baseline) > 0) & (np.abs(steering) > 0)
+    # A zero transfer coefficient has no defined phase; keep that coefficient.
+    relative[valid] = np.exp(1j * (np.angle(steering[valid]) - np.angle(baseline[valid])))
+    if eigen:
+        return weights * relative[None, :, :, None] * relative.conj()[None, :, None, :]
+    if weights.ndim == 3:
+        relative = relative[:, :, None]
+    return weights * relative
+
+
 def main():
-    parser = OptionParser()
+    parser = OptionParser(usage="%prog [options] SRC_WAV REFERENCE_WAV [REFERENCE_WAV ...]")
     parser.add_option(
         "-t",
         "--tf",
@@ -131,12 +171,19 @@ def main():
     parser.add_option(
         "-e", "--noise", dest="noise", help="", default=None, type=str, metavar="FILE"
     )
+    parser.add_option(
+        "--theta", dest="theta", type="float", default=0.0, metavar="DEGREES",
+        help="target azimuth relative to the learned 0-degree filter (default: 0); requires --tf for nonzero angles",
+    )
     (options, args) = parser.parse_args()
+    if not np.isfinite(options.theta):
+        parser.error("--theta must be finite")
+    if options.theta % 360 != 0 and options.tf is None:
+        parser.error("--tf is required when --theta is not zero")
 
     # argv check
     if len(args) < 2:
-        print("Usage: music.py <in: src.wav> <in: desired.wav>", file=sys.stderr)
-        quit()
+        parser.error("source WAV and at least one reference WAV are required")
     # read tf
     npr.seed(1234)
 
@@ -198,6 +245,9 @@ def main():
 
     if options.noise is not None:
         w = wiener_filter_eigen(spec1_temp, spec2_temp, win_size=nframe, r_step=1)
+        if options.theta % 360 != 0:
+            w = steer_wiener_filter(w, read_hark_tf(options.tf), options.theta, eigen=True)
+            print("# target azimuth:", options.theta, "degrees")
         print("# filter:", w.shape)
         out_spec = apply_filter_eigen(spec1_temp, w)
         # ISTFT
@@ -215,6 +265,9 @@ def main():
     print("# filter:", w.shape)
     if options.tf is not None:
         tf_config = read_hark_tf(options.tf)
+        if options.theta % 360 != 0:
+            w = steer_wiener_filter(w, tf_config, options.theta)
+            print("# target azimuth:", options.theta, "degrees")
         if len(w.shape) == 3:
             for i in range(w.shape[-1]):
                 save_sidelobe(

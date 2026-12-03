@@ -1,9 +1,7 @@
 # -*- coding: utf-8 -*-
-""" command: micarrayx-filter-gsc
-"""
+"""Frequency-domain GSC filtering and the micarrayx-filter-gsc command."""
 from numpy import hamming
-import wave
-import sys
+import argparse
 import numpy as np
 import numpy.random as npr
 import math
@@ -16,7 +14,6 @@ from micarrayx.filter.filter_aux import (
     estimate_self_correlation,
     get_beam_vec,
     save_sidelobe,
-    get_beam_mat,
 )
 
 
@@ -55,37 +52,149 @@ def beamforming_ds(tf_config, spec, n_theta=18):
         result.append(ds_freq)
     return result
 
+class GSCFilter:
+    """Fit/apply frequency-domain GSC to (channel, frame, frequency) spectra.
+
+    Steering, blocking, covariance estimation and cancellation belong here.
+    mode='ds' uses a delay-and-sum fixed beam; mode='mv' estimates a minimum-
+    variance fixed beam. Before fit(), either mode applies the fixed DS beam.
+    mv_fallback=True uses DS in bins whose covariance cannot define an MV beam,
+    allowing a stream to resume immediately after silence.
+    """
+
+    def __init__(self, tf_config, *, theta=0.0, direction_id=None, mode="ds", mv_fallback=False):
+        if not np.isfinite(theta):
+            raise ValueError("theta must be finite")
+        if mode not in ("ds", "mv"):
+            raise ValueError("mode must be ds or mv")
+        if not tf_config.get("tf"):
+            raise ValueError("transfer functions must contain direction candidates")
+        self.theta, self.mode = float(theta), mode
+        self.tf_config = tf_config
+        self.mv_fallback = bool(mv_fallback)
+        if direction_id is not None and direction_id not in tf_config["tf"]:
+            raise ValueError("direction_id must identify a transfer-function direction")
+        # MUSIC already selects a complete 3-D candidate. Preserve its elevation
+        # instead of selecting a second candidate by azimuth alone.
+        self.src_index = (direction_id if direction_id is not None else
+                          micarrayx.nearest_direction_index(tf_config, math.radians(theta)))
+        self.steering = np.asarray(get_beam_vec(tf_config, self.src_index), dtype=complex)
+        if (self.steering.ndim != 2 or self.steering.shape[1] < 2
+                or self.steering.shape[0] < 2 or not np.isfinite(self.steering).all()):
+            raise ValueError("transfer functions must have finite multichannel frequency data")
+        self.n_frequency_bins, self.channels = self.steering.shape
+        self.phase = np.divide(self.steering, np.abs(self.steering),
+                               out=np.zeros_like(self.steering), where=np.abs(self.steering) > 0)
+        self.blocking = get_blocking_mat(self.channels)
+        self._blocking_transfer = self.blocking[None, :, :] * self.phase.conj()[:, None, :]
+        self.reset()
+
+    def reset(self):
+        """Return to a fixed DS beam with no learned cancellation."""
+        self.fixed_weights = self.phase / self.channels
+        self.canceller_weights = np.zeros((self.n_frequency_bins, self.channels - 1), complex)
+        self.weights = self.fixed_weights.copy()
+        self.fitted = False
+
+    def retarget(self, direction_id, *, training_spec=None):
+        """Steer this filter again, optionally refitting from retained spectra.
+
+        Coefficients depend on the target's blocking matrix, so a changed
+        direction is refitted from the stream's existing training window.
+        Steering and coefficient computation stay in this algorithm module.
+        """
+        if direction_id not in self.tf_config["tf"]:
+            raise ValueError("direction_id must identify a transfer-function direction")
+        if direction_id == self.src_index:
+            return self
+        candidate = GSCFilter(self.tf_config, direction_id=direction_id, mode=self.mode,
+                              mv_fallback=self.mv_fallback)
+        if (candidate.channels, candidate.n_frequency_bins) != (self.channels, self.n_frequency_bins):
+            raise ValueError("new direction must preserve channels and frequency bins")
+        if training_spec is not None:
+            candidate.fit(training_spec)
+        for name in ("src_index", "steering", "phase", "_blocking_transfer",
+                     "fixed_weights", "canceller_weights", "weights", "fitted"):
+            setattr(self, name, getattr(candidate, name))
+        x, y, _ = self.tf_config["tf"][direction_id]["position"]
+        self.theta = math.degrees(math.atan2(y, x))
+        return self
+
+    def _check_spec(self, spec):
+        spec = np.asarray(spec)
+        if (spec.ndim != 3 or spec.shape[0] != self.channels
+                or spec.shape[2] != self.n_frequency_bins):
+            raise ValueError("spectra must match the transfer-function channels and frequency bins")
+        if not np.isfinite(spec).all():
+            raise ValueError("spectra must be finite")
+        return spec
+
+    def blocked_spectrum(self, spec):
+        """Align target phases and form adjacent-channel noise references."""
+        spec = self._check_spec(spec)
+        return np.einsum("fkc,ctf->ktf", self._blocking_transfer, spec)
+
+    def fit(self, spec):
+        """Learn fixed and adaptive cancellation coefficients from complete frames."""
+        spec = self._check_spec(spec)
+        if spec.shape[1] < 2:
+            raise ValueError("GSC training requires at least two STFT frames")
+        if self.mode == "mv":
+            covariance = estimate_self_correlation(spec)[0]
+            inverse = np.linalg.pinv(covariance, hermitian=True)
+            numerator = np.einsum("fij,fj->fi", inverse, self.steering)
+            denominator = np.einsum("fi,fi->f", self.steering.conj(), numerator)
+            self.fixed_weights = np.divide(
+                numerator, denominator[:, None],
+                out=self.phase / self.channels if self.mv_fallback else np.zeros_like(numerator),
+                where=np.abs(denominator[:, None]) > 1e-20,
+            )
+        else:
+            self.fixed_weights = self.phase / self.channels
+        blocked = self.blocked_spectrum(spec)
+        fixed = wiener.apply_filter_freq(spec, self.fixed_weights)
+        self.canceller_weights, _, _ = wiener.wiener_filter_freq(blocked, fixed)
+        cancellation = np.einsum("fkc,fk->fc", self._blocking_transfer.conj(), self.canceller_weights)
+        self.weights = self.fixed_weights - cancellation
+        self.fitted = True
+        return self
+
+    def apply(self, spec):
+        """Apply the current weights; return (1, frame, frequency) spectra."""
+        return wiener.apply_filter_freq(self._check_spec(spec), self.weights)
+
+    def components(self, spec):
+        """Return output, fixed beam, cancelled noise and blocked spectra."""
+        spec = self._check_spec(spec)
+        blocked = self.blocked_spectrum(spec)
+        fixed = wiener.apply_filter_freq(spec, self.fixed_weights)
+        cancelled = wiener.apply_filter_freq(blocked, self.canceller_weights)
+        return {"output": fixed - cancelled, "fixed": fixed,
+                "cancelled": cancelled, "blocked": blocked}
+
+
 def main():
-    # argv check
-    if len(sys.argv) < 3:
-        print(
-            "Usage: sim_tf.py <in: tf.zip(HARK2 transfer function file)>",
-            file=sys.stderr,
-        )
-        quit()
+    parser = argparse.ArgumentParser(description="GSC beamforming toward a selected azimuth")
+    parser.add_argument("tf_filename", help="HARK transfer-function archive (.zip)")
+    parser.add_argument("wav_filename", help="multichannel input WAV")
+    parser.add_argument("--theta", type=float, default=0.0,
+                        help="target azimuth in degrees (0: front; default: 0)")
+    args = parser.parse_args()
+    if not np.isfinite(args.theta):
+        parser.error("--theta must be finite")
     #
     npr.seed(1234)
-    tf_filename = sys.argv[1]
+    tf_filename = args.tf_filename
     tf_config = read_hark_tf(tf_filename)
-    src_theta = 0 / 180.0 * math.pi
-    src_index = micarrayx.nearest_direction_index(tf_config, src_theta)
-    if not src_index in tf_config["tf"]:
-        print(
-            "Error: tf index", src_index, "does not exist in TF file", file=sys.stderr
-        )
-        quit()
+    ds_filter = GSCFilter(tf_config, theta=args.theta, mode="ds")
+    mv_filter = GSCFilter(tf_config, theta=args.theta, mode="mv")
     mic_pos = read_hark_tf_param(tf_filename)
-    a_vec = get_beam_vec(tf_config, src_index)
-    B = get_blocking_mat(a_vec.shape[1])
-    # Align the target steering phases before channel differencing.
-    phase = np.divide(a_vec, np.abs(a_vec), out=np.zeros_like(a_vec),
-                      where=np.abs(a_vec) > 0)
-    A = np.array([np.diag(vector.conj()) for vector in phase])
+    print("# target azimuth:", args.theta, "degrees; direction index:", ds_filter.src_index)
     print("# mic positions:", mic_pos)
     ###
     ### apply
     ###
-    wav_filename1 = sys.argv[2]
+    wav_filename1 = args.wav_filename
     print("... reading", wav_filename1)
     wav_data1 = micarrayx.read_mch_wave(wav_filename1)
     wav1 = wav_data1["wav"] / 32767.0
@@ -114,76 +223,19 @@ def main():
     #
     win = hamming(fftLen)  # ハミング窓
     spec1 = micarrayx.stft_mch(wav1, win, step)
-    # spec1[ch, frame, freq_bin]
-    nch = spec1.shape[0]
-    nframe = spec1.shape[1]
-    nfreq_bin = spec1.shape[2]
     sidelobe_freq_bin = int(np.floor(2000 / df))
-    ### DS beamformer & blocked signals
-    ds_freq = np.zeros((nframe, nfreq_bin), dtype=complex)
-    blocked_freq = np.zeros(
-        (spec1.shape[0] - 1, spec1.shape[1], spec1.shape[2]), dtype=complex
-    )
-    for t in range(spec1.shape[1]):
-        for freq_bin in range(spec1.shape[2]):
-            blocked_freq[:, t, freq_bin] = B.dot(
-                A[freq_bin, :, :].dot(spec1[:, t, freq_bin])
-            )
-            ds_freq[t, freq_bin] = (
-                np.dot(phase.conj()[freq_bin, :], spec1[:, t, freq_bin]) / nch
-            )
-    ds_freq = np.array([ds_freq])
-    ### GSC for DS beamformer
-    w_a, _, _ = wiener.wiener_filter_freq(blocked_freq, ds_freq)
-    y_ds = wiener.apply_filter_freq(blocked_freq, w_a)
-    save_sidelobe("sidelobe_ds.png", tf_config, a_vec, sidelobe_freq_bin)
-    w_gsc_ds = np.zeros((nfreq_bin, nch), dtype=complex)
-    for freq_bin in range(nfreq_bin):
-        w_gsc_ds[freq_bin] = phase[freq_bin] / nch - (B @ A[freq_bin]).conj().T @ w_a[freq_bin]
-    save_sidelobe(
-        "sidelobe_gsc_ds.png", tf_config, w_gsc_ds, sidelobe_freq_bin, clear_flag=False
-    )
-    ### MV beamformer
-    # rz=estimate_correlation(spec1,spec1,nframe,1)
-    rz = estimate_self_correlation(spec1)
-    # rz=np.array([rz])
-    w_mv = np.zeros((nfreq_bin, nch), dtype=complex)
-    for freq_bin in range(nfreq_bin):
-        rz_inv = np.linalg.pinv(rz[0, freq_bin, :, :], hermitian=True)
-        av = a_vec[freq_bin, :].reshape((nch, 1))
-        temp = rz_inv.dot(av)
-        denominator = (av.conj().T @ temp).item()
-        if abs(denominator) > 1e-20:
-            w_mv[freq_bin] = (temp / denominator).ravel()
-    mv_freq = wiener.apply_filter_freq(spec1, w_mv)
-    # mv_freq=np.array([mv_freq])
-    save_sidelobe("sidelobe_mv.png", tf_config, w_mv, sidelobe_freq_bin)
-    ### GSC for MV beamformer
-    w_a, _, _ = wiener.wiener_filter_freq(blocked_freq, mv_freq)
-    y_mv = wiener.apply_filter_freq(blocked_freq, w_a)
-    w_gsc_mv = np.zeros((nfreq_bin, nch), dtype=complex)
-    for freq_bin in range(nfreq_bin):
-        w_gsc_mv[freq_bin] = w_mv[freq_bin] - (B @ A[freq_bin]).conj().T @ w_a[freq_bin]
-    save_sidelobe(
-        "sidelobe_gsc_mv.png", tf_config, w_gsc_mv, sidelobe_freq_bin, clear_flag=False
-    )
-    ###
-    out_gsc_ds = ds_freq - y_ds
-    out_gsc_mv = mv_freq - y_mv
-    recons_out_gsc_ds = micarrayx.istft_mch(out_gsc_ds, win, step)
-    recons_out_gsc_mv = micarrayx.istft_mch(out_gsc_mv, win, step)
-    recons_ds_y = micarrayx.istft_mch(y_ds, win, step)
-    recons_mv_y = micarrayx.istft_mch(y_mv, win, step)
-    recons_b = micarrayx.istft_mch(blocked_freq, win, step)
-    recons_ds = micarrayx.istft_mch(ds_freq, win, step)
-    recons_mv = micarrayx.istft_mch(mv_freq, win, step)
-    micarrayx.save_mch_wave(recons_mv * 32767.0, "mv.wav", framerate=fs1)
-    micarrayx.save_mch_wave(recons_ds * 32767.0, "ds.wav", framerate=fs1)
-    micarrayx.save_mch_wave(recons_ds_y * 32767.0, "y_ds.wav", framerate=fs1)
-    micarrayx.save_mch_wave(recons_mv_y * 32767.0, "y_mv.wav", framerate=fs1)
-    micarrayx.save_mch_wave(recons_out_gsc_ds * 32767.0, "gsc_ds.wav", framerate=fs1)
-    micarrayx.save_mch_wave(recons_out_gsc_mv * 32767.0, "gsc_mv.wav", framerate=fs1)
-    micarrayx.save_mch_wave(recons_b * 32767.0, "b.wav", framerate=fs1)
+    ds = ds_filter.fit(spec1).components(spec1)
+    mv = mv_filter.fit(spec1).components(spec1)
+    save_sidelobe("sidelobe_ds.png", tf_config, ds_filter.steering, sidelobe_freq_bin)
+    save_sidelobe("sidelobe_gsc_ds.png", tf_config, ds_filter.weights, sidelobe_freq_bin, clear_flag=False)
+    save_sidelobe("sidelobe_mv.png", tf_config, mv_filter.fixed_weights, sidelobe_freq_bin)
+    save_sidelobe("sidelobe_gsc_mv.png", tf_config, mv_filter.weights, sidelobe_freq_bin, clear_flag=False)
+    outputs = {"mv.wav": mv["fixed"], "ds.wav": ds["fixed"],
+               "y_ds.wav": ds["cancelled"], "y_mv.wav": mv["cancelled"],
+               "gsc_ds.wav": ds["output"], "gsc_mv.wav": mv["output"], "b.wav": ds["blocked"]}
+    for filename, spectrum in outputs.items():
+        waveform = micarrayx.istft_mch(spectrum, win, step)
+        micarrayx.save_mch_wave(waveform * 32767.0, filename, framerate=fs1)
 
 if __name__ == "__main__":
     main()

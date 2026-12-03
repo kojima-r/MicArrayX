@@ -206,6 +206,50 @@ The example starts capture before WAV injection and writes results to
 matching audio formats. See [virtual_mic/README.md](virtual_mic/README.md) for
 device configuration, separate sender/receiver commands, and Python API examples.
 
+### Live server and React dashboard
+
+Start the Python HTTP/SSE server and React dashboard in separate terminals:
+
+```sh
+# Terminal 1 (activate the Python environment first)
+sh 07run_online_music_server.sh
+
+# Terminal 2 (Node.js 22.12+ and npm required)
+sh visualize/run.sh
+```
+
+Open `http://127.0.0.1:5173` to view MUSIC spectra, source directions, spectrum
+history, and channel input levels. In a third terminal, run `sh 07play_wav.sh`
+to generate and loop a known 90-degree multichannel test WAV, or pass a WAV path
+to send an existing recording. The server captures `micarrayx_capture` continuously.
+The Python server defaults to port 8000. See [visualize/README.md](visualize/README.md)
+for audio injection, connection settings, the streaming API, and tests.
+For a simultaneous two-source test, start the server with `--music-src-num 2`
+and send two different bundled speech recordings at 0/90 degrees using
+`sh 07play_wav2.sh`. To use your own recordings, run
+`sh 07play_wav2.sh first.wav second.wav`; the default mixture duration is eight
+seconds, and each recording repeats independently as needed.
+For moving sources, run `sh 07play_wav2_move.sh`: the same voices travel
+0→30→0 and 90→120→90 degrees over 24 seconds, then repeat. Use `--once` for
+one cycle, `MOVE_RANGES` for signed angular excursions, and `TEST_DURATION`
+for the cycle length. The generated WAV and trajectory JSON are saved in `temp/`.
+Each detected direction also runs an independent, stateful online GSC. The
+server streams its mono PCM16 audio and the dashboard displays its waveform,
+RMS and peak levels. Use `--gsc-mode mv` for the MV fixed beam or `--no-gsc`
+to disable enhanced audio; the default is DS-GSC.
+Click a direction's playback button to listen to that enhanced audio in the
+browser. Playback supports switching directions, volume adjustment and stop,
+and continues while the visual display is paused.
+The server associates localization results with persistent `source_id` values
+using `SourceTracker` / `TrackerResult`. GSC keeps its processor, training history
+and audio stream for the same source through movement and brief detection gaps.
+Set `--tracker-max-diff` (degrees, default 10) and `--tracker-min-interval`
+(seconds, default 1) to tune association. See [the tracking API](micarrayx/online/README.md).
+The dashboard also edits MUSIC frequency limits, source count, detection
+threshold and both tracking gates while streaming. Changes apply automatically
+to the next STFT frame and synchronize across viewers, without restarting capture.
+The same six parameters are available through `PATCH /api/config`.
+
 ## Separation
 
 The following commands add noise to the simulated recording and apply filters:
@@ -226,6 +270,56 @@ The`micarrayx-mix`
 command outputs  `./sample/jinsei_noise_mix.wav`, a mixture of `./sample/jinsei_recons.wav` and  `./sample/noise.wav ` at a ratio 1:1.
 
 `micarrayx-filter-wiener` and  `micarrayx-filter-gsc` carries out a wiener filter and GSC filter, respectively.
+
+Both commands accept `--theta DEGREES` to steer toward an azimuth. Zero degrees
+is the default; omitting this option preserves the existing output. Angles are
+matched to the nearest direction in the HARK transfer functions, including
+negative angles and angles outside one full turn.
+
+```sh
+# Emphasize the 90-degree direction
+micarrayx-filter-gsc sample/tamago_rectf.zip sample/jinsei_noise_mix.wav --theta 90
+micarrayx-filter-wiener sample/jinsei_noise_mix.wav sample/jinsei.wav \
+    --tf sample/tamago_rectf.zip --theta 90
+```
+
+GSC uses the selected direction for its fixed beamformer and blocking matrix.
+Wiener keeps learning from the supplied reference WAVs and steers the learned
+zero-degree filter using the transfer-function phase differences between zero
+and the requested direction. Use reference/noise data for the zero-degree
+baseline filter. A nonzero Wiener `--theta` requires `--tf`; the same steering
+is supported with `--noise`. At zero degrees, reference-based filtering also
+works without `--tf`, as before. Output filenames are unchanged.
+
+### Online GSC from an ALSA virtual microphone
+
+```sh
+# Send the example WAV through snd-aloop, process it online, and save mono audio
+sh 06run_online_filter_gsc_exaple.sh
+
+# Explicit input and target direction; use the MV fixed beam inside GSC
+sh 06run_online_filter_gsc_exaple.sh sample/tamago_rectf.zip sample/jinsei.wav \
+    --theta 90 --mode mv
+```
+
+The example waits for capture to start, injects the WAV, then drains the received
+audio and synthesis tail into `temp/online_gsc.wav`. Use `ONLINE_OUTPUT` to change
+the path. The independent receiver is
+`python -m micarrayx.online.filter_gsc TF_FILE --theta 90 --output result.wav`.
+
+`micarrayx.filter.gsc.GSCFilter` owns the frequency-domain steering, blocking,
+covariance estimation and cancellation, and is also used by the offline GSC
+command. `micarrayx.online.OnlineGSC` only handles streaming STFT, training-window
+scheduling and overlap-add reconstruction. See [virtual_mic/README.md](virtual_mic/README.md)
+for parameters and the Python API.
+
+### Live transcription of enhanced audio
+
+For live transcription of enhanced sources, install `python -m pip install -e '.[online,transcription]'`,
+set `OPENAI_API_KEY` in the Python server's environment, and restart
+`07run_online_music_server.sh`. Enable 「テキスト化」 on each source card in the React UI.
+Selected sources stream independently to `gpt-live-transcribe`, with partial and final text
+shown by source ID. See [online transcription setup](micarrayx/online/README.md#強調音声のリアルタイム書き起こし).
 
 ## Utility commands and scripts
 

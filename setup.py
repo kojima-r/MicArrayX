@@ -23,6 +23,7 @@ setuptools.setup(
     extras_require={
         "test": ["pytest>=8"], "docs": ["pdoc3>=0.10"],
         "online": ["PyAudio>=0.2.14"],
+        "transcription": ["websockets>=15,<18"],
     },
     entry_points={
         "console_scripts": [
@@ -40,6 +41,8 @@ setuptools.setup(
             "micarrayx-localize= micarrayx.localization.localize:main",
             "micarrayx-localize-music= micarrayx.localization.music:main",
             "micarrayx-online-music= micarrayx.online.localize:main",
+            "micarrayx-online-filter-gsc= micarrayx.online.filter_gsc:main",
+            "micarrayx-online-music-server= micarrayx.online.server:main",
             "micarrayx-filter-wiener= micarrayx.filter.wiener:main",
             "micarrayx-filter-gsc= micarrayx.filter.gsc:main",
        ],

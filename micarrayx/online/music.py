@@ -96,6 +96,7 @@ class OnlineMUSIC:
         self.stft_step, self.src_num = int(stft_step), int(src_num)
         self.music_win_size, self.music_step = int(music_win_size), int(music_step)
         self.weight_type, self.threshold = weight_type, float(threshold)
+        self.min_freq, self.max_freq = float(min_freq), float(max_freq)
         self.df = sample_rate / fft_len
         self.min_bin = int(np.ceil(min_freq / self.df))
         self.max_bin = int(np.floor(max_freq / self.df))
@@ -114,6 +115,36 @@ class OnlineMUSIC:
         self._samples = np.empty((self.channels, 0), dtype=float)
         self._spectra = deque(maxlen=self.music_win_size)
         self._frame_count = 0
+        self._update_requested = False
+
+    def validate_parameters(self, *, min_freq, max_freq, src_num, threshold):
+        """Validate runtime settings without changing stream state."""
+        if isinstance(src_num, bool) or not isinstance(src_num, (int, np.integer)) or not 0 < src_num < self.channels:
+            raise ValueError("music_src_num must be an integer between 1 and channels - 1")
+        if not (np.isfinite(min_freq) and np.isfinite(max_freq)
+                and 0 <= min_freq < max_freq <= self.sample_rate / 2):
+            raise ValueError("Require 0 <= min_freq < max_freq <= sample_rate / 2")
+        low, high = int(np.ceil(min_freq / self.df)), int(np.floor(max_freq / self.df))
+        if low >= high:
+            raise ValueError("The frequency range must contain at least one FFT bin")
+        if self.weight_type == "A" and not (10 <= low * self.df and (high - 1) * self.df <= 20000):
+            raise ValueError("A weighting requires frequency bins between 10 and 20000 Hz")
+        if not np.isfinite(threshold):
+            raise ValueError("thresh must be finite")
+        return low, high
+
+    def configure(self, *, min_freq, max_freq, src_num, threshold):
+        """Apply validated settings while keeping the STFT window and clock."""
+        low, high = self.validate_parameters(min_freq=min_freq, max_freq=max_freq,
+                                              src_num=src_num, threshold=threshold)
+        self.min_freq, self.max_freq = float(min_freq), float(max_freq)
+        self.min_bin, self.max_bin = low, high
+        self.src_num, self.threshold = int(src_num), float(threshold)
+        self.request_update()
+
+    def request_update(self):
+        """Emit a result on the next STFT frame with a complete MUSIC window."""
+        self._update_requested = True
 
     def process(self, samples):
         """Consume a consecutive block and return a list of LocalizationResult objects."""
@@ -129,19 +160,23 @@ class OnlineMUSIC:
         offset = 0
         while offset + self.fft_len <= self._samples.shape[1]:
             frame = self._samples[:, offset:offset + self.fft_len] * self._window
-            spectrum = np.fft.rfft(frame, axis=1)[:, self.min_bin:self.max_bin]
+            # Retain all bins so a runtime frequency change can use the same
+            # complete covariance window immediately, without a warm-up gap.
+            spectrum = np.fft.rfft(frame, axis=1)
             self._spectra.append(spectrum)
             self._frame_count += 1
             if (self._frame_count >= self.music_win_size
-                    and (self._frame_count - self.music_win_size) % self.music_step == 0):
+                    and (self._update_requested
+                         or (self._frame_count - self.music_win_size) % self.music_step == 0)):
                 results.append(self._localize())
+                self._update_requested = False
             offset += self.stft_step
         # copy() prevents a small overlapping tail from retaining a large input allocation.
         self._samples = self._samples[:, offset:].copy()
         return results
 
     def _localize(self):
-        spec = np.stack(self._spectra, axis=1)
+        spec = np.stack(self._spectra, axis=1)[:, :, self.min_bin:self.max_bin]
         power = compute_music_spec(
             spec, self.src_num, self.tf_config, self.df, self.min_bin,
             win_size=self.music_win_size, step=self.music_win_size,
