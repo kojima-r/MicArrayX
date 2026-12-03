@@ -20,7 +20,10 @@ setuptools.setup(
         "seaborn>=0.13",
         "HARK-TF-PARSER>=0.1",
     ],
-    extras_require={"test": ["pytest>=8"], "docs": ["pdoc3>=0.10"]},
+    extras_require={
+        "test": ["pytest>=8"], "docs": ["pdoc3>=0.10"],
+        "online": ["PyAudio>=0.2.14"],
+    },
     entry_points={
         "console_scripts": [
             "micarrayx-make-noise= micarrayx.tool.make_noise:main",
@@ -36,6 +39,7 @@ setuptools.setup(
             "micarrayx-sim-td= micarrayx.simulator.sim_td:main",
             "micarrayx-localize= micarrayx.localization.localize:main",
             "micarrayx-localize-music= micarrayx.localization.music:main",
+            "micarrayx-online-music= micarrayx.online.localize:main",
             "micarrayx-filter-wiener= micarrayx.filter.wiener:main",
             "micarrayx-filter-gsc= micarrayx.filter.gsc:main",
        ],

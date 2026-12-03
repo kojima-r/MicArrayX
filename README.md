@@ -185,6 +185,27 @@ micarrayx-localize ./sample/tamago_rectf.zip ./sample/jinsei_recons.wav --thresh
 `micarrayx-localize` perform the MUSIC method and thresholding with `--thresh` option.
 This command detects the peak of MUSIC spectrogram and output the direction of sound souces.
 
+## Virtual microphone and online localization (Linux/ALSA)
+
+`virtual_mic/` provides Python scripts to name a preloaded `snd-aloop` cable and
+stream a multichannel PCM WAV into it with PyAudio. `micarrayx.online` captures
+the virtual microphone and incrementally computes MUSIC localization, retaining
+overlap across audio blocks. Results are written as JSON Lines.
+
+Install the optional audio dependency using `python -m pip install -e '.[online]'`
+(PortAudio development files are required on Linux), or install `pyaudio` from
+conda-forge into the development environment. After preparing the simulated
+multichannel WAV with `sh 01run_sim_example.sh`, run:
+
+```sh
+sh 06run_online_music_exaple.sh
+```
+
+The example starts capture before WAV injection and writes results to
+`temp/online_music.jsonl`. Both endpoints must have access to `/dev/snd` and use
+matching audio formats. See [virtual_mic/README.md](virtual_mic/README.md) for
+device configuration, separate sender/receiver commands, and Python API examples.
+
 ## Separation
 
 The following commands add noise to the simulated recording and apply filters:
