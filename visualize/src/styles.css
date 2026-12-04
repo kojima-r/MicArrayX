@@ -164,3 +164,15 @@ tbody tr:last-child td { border-bottom: none; }
 .retired-transcripts { margin-top: 20px; border-top: 1px solid #29405a; padding-top: 14px; }
 .retired-transcripts summary { cursor: pointer; color: #a8bdd2; }
 .retired-transcripts h3 { font-size: 15px; }
+.completed-note { color: #9db5cc; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.completed-sources { display: grid; gap: 14px; margin-top: 16px; }
+.completed-source { min-width: 0; border: 1px solid #29405a; border-radius: 7px; padding: 16px; background: #0f1927; }
+.completed-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.completed-heading h3 { margin: 0; }
+.completed-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 18px 0; }
+.completed-metrics dt { color: #9db5cc; font-size: 13px; line-height: 1.6; }
+.completed-metrics dt span { display: inline-block; }
+.completed-metrics dd { display: flex; flex-direction: column; gap: 5px; margin: 7px 0 0; color: #e5edf7; font-size: 18px; font-variant-numeric: tabular-nums; }
+.completed-metrics dd small { color: #9db5cc; font-size: 12px; }
+.completed-source h4 { margin: 18px 0 0; font-size: 13px; font-weight: 500; color: #9db5cc; }
+@media (max-width: 780px) { .completed-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

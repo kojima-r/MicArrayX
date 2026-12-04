@@ -21,7 +21,8 @@ import uuid
 import numpy as np
 from scipy.signal import firwin, upfirdn
 
-REALTIME_URL = "wss://api.openai.com/v1/realtime?intent=transcription"
+#REALTIME_URL = "wss://api.openai.com/v1/realtime?intent=transcription"
+REALTIME_URL = "ws://127.0.0.1:8765/v1/realtime?intent=transcription"
 MODEL = "gpt-live-transcribe"
 RATE = 24000
 

@@ -268,7 +268,49 @@ def test_server_routes_tracker_ids_through_motion_silence_and_expiry(tf_config, 
     assert [packet["sequence"] for packet in audio] == list(range(1, len(audio) + 1))
     assert all(a["sample_end"] == b["sample_start"] for a, b in zip(audio, audio[1:]))
     assert audio[-1]["sample_end"] == 2048 and audio[-1]["ended"]
+    history = service.source_history_snapshot()
+    assert history["revision"] == frames[-1]["source_history_revision"] == 1
+    summary = history["sources"][0]
+    assert summary["source_id"] == 0 and summary["observation_count"] == 3
+    assert summary["start_direction"]["azimuth_deg"] == 0
+    assert summary["end_direction"]["azimuth_deg"] == 5
+    assert summary["audio_stream_id"] == audio[0]["audio_stream_id"]
+    assert summary["reason"] == "expired"
     service.unsubscribe(queue)
+
+
+def test_completed_source_statistics_are_available_over_http_and_initial_sse_without_asr(tf_config, rng):
+    from micarrayx.online import LocalizationResult
+
+    block = rng.normal(0, .08, (2, 1024))
+    class Capture:
+        def __init__(self, **options): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def __iter__(self): yield block
+
+    service = make_service(tf_config, capture_factory=Capture, gsc_enabled=False,
+                           tracker_max_diff=10, tracker_min_interval=0)
+    samples = [(0, 512, 175, 40), (256, 768, -175, 60), (512, 1024, None, None)]
+    results = [LocalizationResult(start, end, 22050, (3, 9), np.array([40., 60.]),
+                [{"direction_id": 3, "azimuth_deg": angle, "elevation_deg": 0, "power_db": power}]
+                if angle is not None else []) for start, end, angle, power in samples]
+    service.localizer.process = lambda block: results
+    service._run()
+    with serve(service) as url:
+        with urlopen(url + "/api/source-history") as response:
+            history = json.load(response)
+            assert response.headers["Access-Control-Allow-Origin"] == "*"
+        summary = history["sources"][0]
+        assert summary["mean_power_db"] == pytest.approx(57.0329137812)
+        assert abs(summary["mean_direction"]["azimuth_deg"]) == pytest.approx(180)
+        assert summary["start_direction"]["azimuth_deg"] == 175
+        assert summary["end_direction"]["azimuth_deg"] == -175
+        assert summary["audio_stream_id"] is None
+        assert service.transcriber.snapshot()["sessions"] == []
+        with urlopen(url + "/api/events", timeout=2) as response:
+            assert read_event(response, "source_history") == history
+    assert service.source_history_snapshot() == history
 
 
 def patch_config(url, changes):

@@ -5,6 +5,7 @@ TrackerResult.to_dict(include_spectrum=True), channel levels, and timing.
 GET /api/config and /api/status provide JSON snapshots; /health reports health.
 PATCH /api/config atomically changes localization/tracking parameters.
 GET/PATCH /api/transcription snapshots/controls per-source opt-in transcription.
+GET /api/source-history and source_history SSE events expose completed source statistics.
 Only one capture/processing worker runs, independently of browser connections.
 """
 
@@ -28,6 +29,7 @@ from .audio import PyAudioCapture, print_devices
 from .enhancement import DirectionalGSCBank
 from .music import OnlineMUSIC
 from .tracker import SourceTracker
+from .source_history import SourceHistory
 from .transcription import SourceTranscriber
 
 LOGGER = logging.getLogger(__name__)
@@ -71,6 +73,7 @@ class OnlineMusicService:
         self.capture_factory = capture_factory or PyAudioCapture
         self.client_queue_size = client_queue_size
         self.stream_id = str(uuid.uuid4())
+        self.source_history = SourceHistory(self.stream_id)
         self._lock = threading.RLock()
         self._processing_lock = threading.RLock()
         self.transcriber = SourceTranscriber(self.stream_id, self._publish, self._lock,
@@ -116,7 +119,18 @@ class OnlineMusicService:
                     "latency_samples": self.enhancer.latency_samples if self.enhancer else 0,
                     "pre_roll_samples": self.enhancer.history_samples if self.enhancer else 0},
             "transcription": self.transcriber.capability(),
+            "source_history": {"enabled": True, "max_sources": 20,
+                               "power_average": "linear_music_power", "direction_average": "3d_unit_vector"},
         }
+
+    def source_history_snapshot(self):
+        with self._lock:
+            return self.source_history.snapshot()
+
+    def _finish_source_history(self, reason):
+        with self._processing_lock, self._lock:
+            if self.source_history.finish(reason=reason):
+                self._publish("source_history", self.source_history.snapshot())
 
     def update_transcription(self, changes):
         """Enable/disable a live source's transcription, shared by all viewers."""
@@ -233,6 +247,7 @@ class OnlineMusicService:
                 initial.append(("frame", self._latest))
                 initial.extend(("audio", packet) for packet in self._latest_audio.values())
             initial.append(("transcription", self.transcriber.snapshot()))
+            initial.append(("source_history", self.source_history.snapshot()))
             return queue, initial
 
     def unsubscribe(self, queue):
@@ -274,6 +289,7 @@ class OnlineMusicService:
             LOGGER.exception("Audio processing failed")
             self._set_state("error", str(exc))
         finally:
+            self._finish_source_history("input_error" if self._state == "error" else "input_stopped")
             self.transcriber.finish()
             self.finished.set()
 
@@ -298,10 +314,13 @@ class OnlineMusicService:
                 self._publish_audio(ended)
             gsc_ms = (time.perf_counter() - gsc_started) * 1000
             with self._lock:
+                if self.source_history.update(tracked, self.enhancer.targets if self.enhancer else []):
+                    self._publish("source_history", self.source_history.snapshot())
                 self._sequence += 1
                 frame = {"stream_id": self.stream_id, "sequence": self._sequence,
                          "config_revision": self.config["config_revision"],
                          "transcription_revision": self.transcriber.revision,
+                         "source_history_revision": self.source_history.revision,
                          "published_at": time.time(), "result": tracked.to_dict(include_spectrum=True),
                          "levels": levels, "processing_ms": music_ms / len(results),
                          "gsc_processing_ms": gsc_ms,
@@ -324,6 +343,8 @@ class OnlineMusicService:
                 LOGGER.warning("Audio worker has not stopped yet")
         else:
             self.finished.set()
+        if self._thread is None or not self._thread.is_alive():
+            self._finish_source_history("input_error" if self._state == "error" else "input_stopped")
 
 
 class MusicHTTPServer(ThreadingHTTPServer):
@@ -403,6 +424,8 @@ class MusicRequestHandler(BaseHTTPRequestHandler):
             self._json(200, service.configuration())
         elif path == "/api/transcription":
             self._json(200, service.transcriber.snapshot())
+        elif path == "/api/source-history":
+            self._json(200, service.source_history_snapshot())
         elif path in ("/api/status", "/health"):
             status = service.status()
             self._json(503 if path == "/health" and status["state"] == "error" else 200, status)

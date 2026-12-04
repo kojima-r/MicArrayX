@@ -5,7 +5,7 @@ const stateLabel = {
   stopped: '書き起こし停止', error: '書き起こしエラー',
 };
 
-export function TranscriptText({ sessions }) {
+export function TranscriptText({ sessions, emptyText }) {
   const element = useRef(null);
   const follow = useRef(true);
   useEffect(() => {
@@ -17,10 +17,9 @@ export function TranscriptText({ sessions }) {
     {items.some(item => item.text) ? items.map(item => item.text && <p key={`${item.session}/${item.item_id}`}
       className={item.final ? 'transcript-final' : 'transcript-partial'} data-final={item.final}>
       <span className="transcript-kind">{item.final ? '確定' : '途中'}</span>{item.text}</p>)
-      : <p className="muted transcript-empty">{sessions.some(session => session.enabled) ? '発話を待っています。' : '書き起こしは無効です。'}</p>}
+      : <p className="muted transcript-empty">{emptyText ?? (sessions.some(session => session.enabled) ? '発話を待っています。' : '書き起こしは無効です。')}</p>}
   </div>;
 }
-
 export default function SourceTranscript({ target, config, transcription, ended }) {
   const id = target.audio_stream_id;
   const sessions = (transcription?.sessions ?? []).filter(session => session.audio_stream_id === id);
@@ -40,20 +39,4 @@ export default function SourceTranscript({ target, config, transcription, ended 
     {error && <p className="audio-error transcript-message" role="alert">{error}</p>}
     <TranscriptText sessions={sessions} />
   </div>;
-}
-
-export function RetiredTranscripts({ transcription, enhanced }) {
-  const active = new Set(Object.keys(enhanced));
-  const retired = (transcription?.sessions ?? []).filter(session => !active.has(session.audio_stream_id));
-  if (!retired.length) return null;
-  const sources = [...new Set(retired.map(session => session.audio_stream_id))];
-  return <details className="retired-transcripts" open><summary>終了した音源の書き起こし</summary>
-    {sources.map(id => {
-      const sessions = retired.filter(session => session.audio_stream_id === id);
-      return <div key={id} data-testid="retired-transcript"><h3>音源 {sessions[0].source_id}</h3>
-        <TranscriptText sessions={sessions} />
-        {sessions.at(-1)?.error && <p className="audio-error">{sessions.at(-1).error}</p>}
-      </div>;
-    })}
-  </details>;
 }

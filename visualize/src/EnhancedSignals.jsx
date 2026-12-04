@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import SourceTranscript, { RetiredTranscripts } from './SourceTranscript.jsx';
+import SourceTranscript from './SourceTranscript.jsx';
+import CompletedSources from './CompletedSources.jsx';
 
 function Waveform({ signal }) {
   const canvas = useRef(null);
@@ -56,7 +57,7 @@ function Waveform({ signal }) {
 const level = (value) => value == null ? '—' : value <= -120 ? '−∞' : value.toFixed(1);
 const angle = (value) => `${Math.abs(value) < .05 ? 0 : value.toFixed(1)}°`;
 
-export default function EnhancedSignals({ config, enhanced, playback, transcription }) {
+export default function EnhancedSignals({ config, enhanced, playback, transcription, sourceHistory }) {
   const signals = Object.values(enhanced).sort((a, b) => a.target.azimuth_deg - b.target.azimuth_deg
     || (a.target.source_id ?? a.target.direction_id) - (b.target.source_id ?? b.target.direction_id));
   const enabled = config?.gsc?.enabled;
@@ -95,7 +96,7 @@ export default function EnhancedSignals({ config, enhanced, playback, transcript
       <SourceTranscript target={signal.target} config={config} transcription={transcription} ended={signal.ended} />
     </article>)}</div> : <p className="enhanced-empty">{enabled === false ? 'サーバーでGSC音声の配信が無効になっています。' : !config?.gsc ? 'GSC音声の配信設定を待っています。' : '音源を検出すると、その方向を強調した音声波形とレベルを表示します。'}</p>}
     {enabled && <p className="card-note">各方向の「この音声を再生」で、選択した強調音声を聴けます。表示の一時停止中も再生は続きます。波形・レベルは再生音量を変える前の値です。</p>}
-    {enabled && <p className="card-note">「テキスト化」を有効にした音源の強調音声をOpenAIへ送り、音源IDごとに書き起こします。設定は接続中の全画面で共有され、表示の一時停止中や画面を閉じた後も送信を続けます。停止するにはチェックを外してください。</p>}
-    <RetiredTranscripts transcription={transcription} enhanced={enhanced} />
+    {enabled && <p className="card-note">「テキスト化」を有効にした音源の強調音声を設定した書き起こしサーバーへ送り、音源IDごとに書き起こします。設定は接続中の全画面で共有され、表示の一時停止中や画面を閉じた後も送信を続けます。停止するにはチェックを外してください。</p>}
+    <CompletedSources transcription={transcription} enhanced={enhanced} sourceHistory={sourceHistory} />
   </section>;
 }

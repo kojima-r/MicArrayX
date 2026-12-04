@@ -9,11 +9,13 @@ const config = { protocol_version: 3, stream_id, channels: 8, sample_rate: 16000
   max_freq_exclusive: 8000, update_interval_seconds: .12, directions,
   gsc: { enabled: true, mode: 'ds', encoding: 'pcm_s16le', channels: 1 },
   transcription: { available: true, reason: null, model: 'gpt-live-transcribe', sample_rate: 24000 },
+  source_history: { enabled: true, max_sources: 20 },
   tracker: { max_diff_deg: 10, min_interval_seconds: 1 } };
 const sessions = new Map();
 function session(prefix) {
-  if (!sessions.has(prefix)) sessions.set(prefix, { revision: 0, clients: new Set(), transcriptionRevision: 0, transcriptions: [], parameters: {
-    min_freq: 300, max_freq: 8000, music_src_num: ['/two', '/switch'].includes(prefix) || prefix.startsWith('/transcribe') ? 2 : 1,
+  if (!sessions.has(prefix)) sessions.set(prefix, { revision: 0, clients: new Set(), transcriptionRevision: 0, transcriptions: [],
+    historyRevision: 0, sourceHistory: [], parameters: {
+    min_freq: 300, max_freq: 8000, music_src_num: ['/two', '/switch'].includes(prefix) || prefix.startsWith('/transcribe') || prefix.startsWith('/completed') ? 2 : 1,
     thresh: 33, max_diff_deg: 10, min_interval_seconds: 1,
   } });
   return sessions.get(prefix);
@@ -29,6 +31,7 @@ function configuration(state, prefix = '') {
 }
 const transcriptionSnapshot = state => ({ stream_id, revision: state.transcriptionRevision,
   sessions: state.transcriptions.map(({ ticks, ...item }) => item) });
+const historySnapshot = state => ({ stream_id, revision: state.historyRevision, sources: state.sourceHistory });
 function broadcastTranscription(state, prefix) {
   state.transcriptionRevision++;
   if (!prefix.includes('resync')) for (const send of state.clients) send('transcription', transcriptionSnapshot(state));
@@ -38,7 +41,7 @@ const server = http.createServer(async (request, response) => {
   response.setHeader('Access-Control-Allow-Methods', 'GET, PATCH, OPTIONS');
   response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
-  const match = request.url.match(/^(.*)\/api\/(events|config|transcription)$/);
+  const match = request.url.match(/^(.*)\/api\/(events|config|transcription|source-history)$/);
   if (!match) {
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify({ state: 'running' }));
@@ -46,6 +49,10 @@ const server = http.createServer(async (request, response) => {
   }
   const [, prefix, endpoint] = match;
   const state = session(prefix);
+  if (endpoint === 'source-history') {
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify(historySnapshot(state))); return;
+  }
   if (endpoint === 'transcription') {
     if (request.method === 'PATCH') {
       const parts = [];
@@ -95,14 +102,33 @@ const server = http.createServer(async (request, response) => {
   send('config', configuration(state, prefix));
   send('status', { stream_id, state: 'running', error: null });
   send('transcription', transcriptionSnapshot(state));
+  send('source_history', historySnapshot(state));
   let sequence = 0;
   const interval = setInterval(() => {
     sequence++;
+    const completed = prefix.startsWith('/completed');
+    const expires = prefix === '/transcribe-expire' || completed;
+    const expired = expires && (sequence > 20 || state.sourceHistory.some(source => source.source_id === 0));
+    if (expired && !state.sourceHistory.some(source => source.source_id === 0)) {
+      state.sourceHistory.push({ source_id: 0, audio_stream_id: 'audio-source-0', observation_count: 20,
+        mean_power_db: completed ? 10 * Math.log10((10 ** 4 + 10 ** 6) / 2) : 62,
+        start_direction: { azimuth_deg: completed ? 175 : 90, elevation_deg: 0 },
+        end_direction: { azimuth_deg: completed ? -175 : 90, elevation_deg: 0 },
+        mean_direction: { azimuth_deg: completed ? 180 : 90, elevation_deg: 0 },
+        sample_rate: 16000, sample_start: 0, sample_end: 43264, completed_sample_end: 45184, reason: 'expired' });
+      state.historyRevision++;
+      if (!prefix.includes('resync')) for (const send of state.clients) send('source_history', historySnapshot(state));
+    }
     for (const item of state.transcriptions) {
       if (!item.enabled) continue;
-      if (prefix === '/transcribe-expire' && sequence > 20 && item.source_id === 0) {
-        item.enabled = false; item.state = 'stopped';
-        item.utterances.forEach(utterance => { utterance.final = true; });
+      if (expired && item.source_id === 0) {
+        item.enabled = false; item.state = prefix === '/completed-late' ? 'finishing' : 'stopped';
+        if (prefix === '/completed-late') setTimeout(() => {
+          item.state = 'stopped';
+          item.utterances.forEach(utterance => { utterance.final = true; utterance.text = 'Apples and oranges.'; });
+          broadcastTranscription(state, prefix);
+        }, 800);
+        else item.utterances.forEach(utterance => { utterance.final = true; });
         broadcastTranscription(state, prefix);
         continue;
       }
@@ -112,7 +138,7 @@ const server = http.createServer(async (request, response) => {
         item.state = 'error'; item.enabled = false; item.error = 'OpenAI transcription error: invalid_api_key';
       } else {
         const turn = Math.floor((item.ticks - 1) / 8);
-        const final = item.ticks % 8 === 0;
+        const final = item.ticks % 8 === 0 && !(prefix === '/completed-late' && item.source_id === 0);
         const text = item.source_id === 0 ? 'Apples and oranges.' : 'The train will arrive.';
         const utterance = { item_id: `turn-${turn}`, text: final ? text : text.slice(0, Math.min(text.length, 6 + item.ticks % 8 * 2)), final, order: turn };
         const old = item.utterances.findIndex(old => old.item_id === utterance.item_id);
@@ -125,11 +151,14 @@ const server = http.createServer(async (request, response) => {
       azimuth_deg: tracked && sequence >= 4 ? 95 : 90, elevation_deg: 0, power_db: 62, position: [0, 1, 0] },
       ...(sourceCount >= 2 && !(prefix === '/switch' && sequence > 10)
         ? [{ source_id: 1, direction_id: 0, azimuth_deg: 0, elevation_deg: 0, power_db: 58, position: [1, 0, 0] }] : [])];
-    if (prefix === '/transcribe-expire' && sequence > 20) sources = sources.filter(source => source.source_id !== 0);
+    if (completed) sources[0] = { ...sources[0], direction_id: sequence <= 10 ? 35 : 37,
+      azimuth_deg: sequence <= 10 ? 175 : -175, power_db: sequence <= 10 ? 40 : 60 };
+    if (expired) sources = sources.filter(source => source.source_id !== 0);
     const missing = tracked && sequence >= 7 && sequence <= 13;
     const targets = sources.map((source) => ({ ...source, audio_stream_id: `audio-source-${source.source_id}`,
       mode: 'ds', detected: !missing, silence_seconds: missing ? (sequence - 6) * .12 : 0 }));
     send('frame', { stream_id, sequence, config_revision: state.revision, transcription_revision: state.transcriptionRevision,
+      source_history_revision: state.historyRevision,
       published_at: Date.now() / 1000, processing_ms: 16.2,
       enhanced_sources: targets,
       levels: directions.slice(0, 8).map((_, channel) => ({ channel, rms_dbfs: -28 + channel, peak_dbfs: -12, clipping: false })),

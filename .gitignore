@@ -16,4 +16,7 @@ visualize/node_modules/
 visualize/dist/
 visualize/playwright-report/
 visualize/test-results/
+transcription_server/.venv/
+transcription_server/.venv-qwen/
+transcription_server/models/
 

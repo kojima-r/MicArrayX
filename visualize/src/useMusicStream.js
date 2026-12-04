@@ -11,6 +11,7 @@ export function useMusicStream(baseUrl, connectionId, paused) {
   const [history, setHistory] = useState([]);
   const [enhanced, setEnhanced] = useState({});
   const [transcription, setTranscription] = useState({ sessions: [] });
+  const [sourceHistory, setSourceHistory] = useState({ sources: [] });
   const [transcriptionPending, setTranscriptionPending] = useState({});
   const [transcriptionErrors, setTranscriptionErrors] = useState({});
   const [skipped, setSkipped] = useState(0);
@@ -28,6 +29,8 @@ export function useMusicStream(baseUrl, connectionId, paused) {
     let refresh = null;
     let transcriptionRefresh = null;
     let transcriptionRevision = -1;
+    let sourceHistoryRevision = -1;
+    let sourceHistoryRefresh = null;
     let disposed = false;
     const refreshController = new AbortController();
     let lastSequence = null;
@@ -39,6 +42,7 @@ export function useMusicStream(baseUrl, connectionId, paused) {
     setHistory([]);
     setEnhanced({});
     setTranscription({ sessions: [] });
+    setSourceHistory({ sources: [] });
     setTranscriptionPending({});
     setTranscriptionErrors({});
     setSkipped(0);
@@ -67,9 +71,11 @@ export function useMusicStream(baseUrl, connectionId, paused) {
         setHistory([]);
         setEnhanced({});
         setTranscription({ sessions: [] });
+        setSourceHistory({ sources: [] });
         setTranscriptionPending({});
         setTranscriptionErrors({});
         transcriptionRevision = -1;
+        sourceHistoryRevision = -1;
         active = new Map();
         audioSequences.clear();
         audioReceiver.reset();
@@ -88,6 +94,13 @@ export function useMusicStream(baseUrl, connectionId, paused) {
       setTranscription(next);
     };
     listen('transcription', consumeTranscription);
+    const consumeSourceHistory = next => {
+      if (next.stream_id !== epoch || next.revision < sourceHistoryRevision) return;
+      if (!Array.isArray(next.sources)) throw new Error('Invalid source history snapshot');
+      sourceHistoryRevision = next.revision;
+      setSourceHistory(next);
+    };
+    listen('source_history', consumeSourceHistory);
     transcriptionControl.current = async (id, enabled) => {
       const requestEpoch = epoch;
       setTranscriptionPending(previous => ({ ...previous, [id]: { enabled } }));
@@ -114,6 +127,15 @@ export function useMusicStream(baseUrl, connectionId, paused) {
     const consumeFrame = (frame) => {
       if (!frame.result || !Array.isArray(frame.result.power_db)) throw new Error('Invalid frame');
       if (frame.stream_id !== epoch) return;
+      if ((frame.source_history_revision ?? -1) > sourceHistoryRevision && !sourceHistoryRefresh) {
+        sourceHistoryRefresh = fetch(`${baseUrl.replace(/\/$/, '')}/api/source-history`, { signal: refreshController.signal })
+          .then(async response => {
+            if (!response.ok) throw new Error('検知完了した音源の同期に失敗しました。');
+            const next = await response.json();
+            if (!disposed) consumeSourceHistory(next);
+          }).catch(error => { if (!disposed && error.name !== 'AbortError') setError(error.message); })
+          .finally(() => { sourceHistoryRefresh = null; });
+      }
       if ((frame.transcription_revision ?? -1) > transcriptionRevision && !transcriptionRefresh) {
         transcriptionRefresh = fetch(`${baseUrl.replace(/\/$/, '')}/api/transcription`, { signal: refreshController.signal })
           .then(async response => {
@@ -190,7 +212,7 @@ export function useMusicStream(baseUrl, connectionId, paused) {
     };
   }, [baseUrl, connectionId, audioReceiver]);
 
-  return { config, status, transport, latest, history, enhanced, playback, acceptConfig, skipped, error,
+  return { config, status, transport, latest, history, enhanced, playback, acceptConfig, skipped, error, sourceHistory,
     transcription: { ...transcription, pending: transcriptionPending, errors: transcriptionErrors,
       select: selectTranscription, connected: transport === 'connected' && status?.state === 'running' },
     clearHistory: () => { setHistory([]); setEnhanced((items) => Object.fromEntries(

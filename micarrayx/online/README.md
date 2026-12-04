@@ -112,6 +112,9 @@ Reactでも音源IDを表示し、ID保持中は方向変更・未検出をま�
 
 ## 強調音声のリアルタイム書き起こし
 
+ローカルASRへ切り替える場合は、[transcription_serverの手順](../../transcription_server/README.md)を参照してください。
+既存クライアントの`REALTIME_URL`を変更し、ダミーの`OPENAI_API_KEY`を設定すると使用できます。
+
 ```sh
 python -m pip install -e '.[online,transcription]'
 # サーバーを起動するシェルでOPENAI_API_KEYを設定してください。
@@ -174,3 +177,42 @@ Reactは通知欠落時にHTTPから再同期します。接続し直した画�
 `tests/test_online_transcription.py`ではローカルの模擬WebSocket APIを使用し、
 実APIのキー・課金なしでPCM変換、2音源の分離、途中/確定結果、停止、エラーを検証します。
 実APIの認識品質確認には、利用可能なキーを設定したサーバーで実音声を流してください。
+
+## 検知完了した音源の統計
+
+`SourceHistory`（`micarrayx/online/source_history.py`）は`TrackerResult.sources`に含まれる
+各音源IDの検出窓を集計し、`expired_source_ids`で終了した音源を履歴へ移します。
+サーバー入力の停止・エラー時も保持中の音源を履歴へ移します。
+GSCや書き起こしの有効/無効に依存せず、直近20音源を保持します。
+
+平均パワーは各窓の`power_db`に対する`10 log10(mean(10 ** (power_db / 10)))`です。
+計算は対数領域で行い、大きいdB値でもオーバーフローしないようにします。
+平均方向は各窓の方位角・仰角を3次元の単位ベクトルに変換した等重み平均です。
+開始/終了の方向には、最初/最後の検出時の方向を使います。
+未検出中にトラッカーが保持する方向・パワーは重複集計しません。
+
+`GET /api/source-history`とSSEの`source_history`は同じスナップショットを返します。
+
+```json
+{
+  "stream_id": "現在のサーバーID",
+  "revision": 1,
+  "sources": [{
+    "source_id": 0, "audio_stream_id": "強調音声ID",
+    "observation_count": 2, "mean_power_db": 57.0329137812,
+    "start_direction": {"azimuth_deg": 175, "elevation_deg": 0},
+    "end_direction": {"azimuth_deg": -175, "elevation_deg": 0},
+    "mean_direction": {"azimuth_deg": 180, "elevation_deg": 0},
+    "sample_rate": 16000, "sample_start": 0, "sample_end": 12800,
+    "completed_sample_end": 32000, "reason": "expired"
+  }]
+}
+```
+
+`sample_end`は最後の検出窓の終端、`completed_sample_end`は失効を判断した窓の終端です。
+`reason`は`expired`、`input_stopped`、`input_error`のいずれかです。
+GSC無効時の`audio_stream_id`、パワー未提供時の`mean_power_db`はnullです。
+反対方向が相殺して平均を決められない場合の`mean_direction`もnullです。
+平均が極方向を向く場合、方位角はnull、仰角は±90°です。
+`frame.source_history_revision`に履歴の世代を含め、Reactは通知の欠落時にHTTPで再同期します。
+サーバー側で集計するため、ブラウザーに配信しなかった窓も統計へ含まれます。
