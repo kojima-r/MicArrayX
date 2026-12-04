@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+<meta name="generator" content="pdoc3 0.11.6">
+<title>micarrayx.online.source_history API documentation</title>
+<meta name="description" content="Bounded completed-source summaries, computed from all tracked detections.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/10up-sanitize.css/13.0.0/sanitize.min.css" integrity="sha512-y1dtMcuvtTMJc1yPgEqF0ZjQbhnc/bFhyvIyVNb9Zk5mIGtqVaAB1Ttl28su8AvFMOY0EwRbAe+HCLqj6W7/KA==" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/10up-sanitize.css/13.0.0/typography.min.css" integrity="sha512-Y1DYSb995BAfxobCkKepB1BqJJTPrOp3zPL74AWFugHHmmdcvO+C48WLrUOlhGMc0QG7AE3f7gmvvcrmX2fDoA==" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/default.min.css" crossorigin>
+<style>:root{--highlight-color:#fe9}.flex{display:flex !important}body{line-height:1.5em}#content{padding:20px}#sidebar{padding:1.5em;overflow:hidden}#sidebar > *:last-child{margin-bottom:2cm}.http-server-breadcrumbs{font-size:130%;margin:0 0 15px 0}#footer{font-size:.75em;padding:5px 30px;border-top:1px solid #ddd;text-align:right}#footer p{margin:0 0 0 1em;display:inline-block}#footer p:last-child{margin-right:30px}h1,h2,h3,h4,h5{font-weight:300}h1{font-size:2.5em;line-height:1.1em}h2{font-size:1.75em;margin:2em 0 .50em 0}h3{font-size:1.4em;margin:1.6em 0 .7em 0}h4{margin:0;font-size:105%}h1:target,h2:target,h3:target,h4:target,h5:target,h6:target{background:var(--highlight-color);padding:.2em 0}a{color:#058;text-decoration:none;transition:color .2s ease-in-out}a:visited{color:#503}a:hover{color:#b62}.title code{font-weight:bold}h2[id^="header-"]{margin-top:2em}.ident{color:#900;font-weight:bold}pre code{font-size:.8em;line-height:1.4em;padding:1em;display:block}code{background:#f3f3f3;font-family:"DejaVu Sans Mono",monospace;padding:1px 4px;overflow-wrap:break-word}h1 code{background:transparent}pre{border-top:1px solid #ccc;border-bottom:1px solid #ccc;margin:1em 0}#http-server-module-list{display:flex;flex-flow:column}#http-server-module-list div{display:flex}#http-server-module-list dt{min-width:10%}#http-server-module-list p{margin-top:0}.toc ul,#index{list-style-type:none;margin:0;padding:0}#index code{background:transparent}#index h3{border-bottom:1px solid #ddd}#index ul{padding:0}#index h4{margin-top:.6em;font-weight:bold}@media (min-width:200ex){#index .two-column{column-count:2}}@media (min-width:300ex){#index .two-column{column-count:3}}dl{margin-bottom:2em}dl dl:last-child{margin-bottom:4em}dd{margin:0 0 1em 3em}#header-classes + dl > dd{margin-bottom:3em}dd dd{margin-left:2em}dd p{margin:10px 0}.name{background:#eee;font-size:.85em;padding:5px 10px;display:inline-block;min-width:40%}.name:hover{background:#e0e0e0}dt:target .name{background:var(--highlight-color)}.name > span:first-child{white-space:nowrap}.name.class > span:nth-child(2){margin-left:.4em}.inherited{color:#999;border-left:5px solid #eee;padding-left:1em}.inheritance em{font-style:normal;font-weight:bold}.desc h2{font-weight:400;font-size:1.25em}.desc h3{font-size:1em}.desc dt code{background:inherit}.source > summary,.git-link-div{color:#666;text-align:right;font-weight:400;font-size:.8em;text-transform:uppercase}.source summary > *{white-space:nowrap;cursor:pointer}.git-link{color:inherit;margin-left:1em}.source pre{max-height:500px;overflow:auto;margin:0}.source pre code{font-size:12px;overflow:visible;min-width:max-content}.hlist{list-style:none}.hlist li{display:inline}.hlist li:after{content:',\2002'}.hlist li:last-child:after{content:none}.hlist .hlist{display:inline;padding-left:1em}img{max-width:100%}td{padding:0 .5em}.admonition{padding:.1em 1em;margin:1em 0}.admonition-title{font-weight:bold}.admonition.note,.admonition.info,.admonition.important{background:#aef}.admonition.todo,.admonition.versionadded,.admonition.tip,.admonition.hint{background:#dfd}.admonition.warning,.admonition.versionchanged,.admonition.deprecated{background:#fd4}.admonition.error,.admonition.danger,.admonition.caution{background:lightpink}</style>
+<style media="screen and (min-width: 700px)">@media screen and (min-width:700px){#sidebar{width:30%;height:100vh;overflow:auto;position:sticky;top:0}#content{width:70%;max-width:100ch;padding:3em 4em;border-left:1px solid #ddd}pre code{font-size:1em}.name{font-size:1em}main{display:flex;flex-direction:row-reverse;justify-content:flex-end}.toc ul ul,#index ul ul{padding-left:1em}.toc > ul > li{margin-top:.5em}}</style>
+<style media="print">@media print{#sidebar h1{page-break-before:always}.source{display:none}}@media print{*{background:transparent !important;color:#000 !important;box-shadow:none !important;text-shadow:none !important}a[href]:after{content:" (" attr(href) ")";font-size:90%}a[href][title]:after{content:none}abbr[title]:after{content:" (" attr(title) ")"}.ir a:after,a[href^="javascript:"]:after,a[href^="#"]:after{content:""}pre,blockquote{border:1px solid #999;page-break-inside:avoid}thead{display:table-header-group}tr,img{page-break-inside:avoid}img{max-width:100% !important}@page{margin:0.5cm}p,h2,h3{orphans:3;widows:3}h1,h2,h3,h4,h5,h6{page-break-after:avoid}}</style>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha512-D9gUyxqja7hBtkWpPWGt9wfbfaMGVt9gnyCvYa+jojwwPHLCzUm5i8rpk7vD7wNee9bA35eYIjobYPaQuKS1MQ==" crossorigin></script>
+<script>window.addEventListener('DOMContentLoaded', () => {
+hljs.configure({languages: ['bash', 'css', 'diff', 'graphql', 'ini', 'javascript', 'json', 'plaintext', 'python', 'python-repl', 'rust', 'shell', 'sql', 'typescript', 'xml', 'yaml']});
+hljs.highlightAll();
+/* Collapse source docstrings */
+setTimeout(() => {
+[...document.querySelectorAll('.hljs.language-python > .hljs-string')]
+.filter(el => el.innerHTML.length > 200 && ['"""', "'''"].includes(el.innerHTML.substring(0, 3)))
+.forEach(el => {
+let d = document.createElement('details');
+d.classList.add('hljs-string');
+d.innerHTML = '<summary>"""</summary>' + el.innerHTML.substring(3);
+el.replaceWith(d);
+});
+}, 100);
+})</script>
+</head>
+<body>
+<main>
+<article id="content">
+<header>
+<h1 class="title">Module <code>micarrayx.online.source_history</code></h1>
+</header>
+<section id="section-intro">
+<p>Bounded completed-source summaries, computed from all tracked detections.</p>
+</section>
+<section>
+</section>
+<section>
+</section>
+<section>
+<h2 class="section-title" id="header-functions">Functions</h2>
+<dl>
+<dt id="micarrayx.online.source_history.direction"><code class="name flex">
+<span>def <span class="ident">direction</span></span>(<span>source)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def direction(source):
+    return {&#34;azimuth_deg&#34;: float(source[&#34;azimuth_deg&#34;]),
+            &#34;elevation_deg&#34;: float(source.get(&#34;elevation_deg&#34;, 0.))}</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+</dl>
+</section>
+<section>
+<h2 class="section-title" id="header-classes">Classes</h2>
+<dl>
+<dt id="micarrayx.online.source_history.SourceHistory"><code class="flex name class">
+<span>class <span class="ident">SourceHistory</span></span>
+<span>(</span><span>stream_id, *, max_sources=20)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">class SourceHistory:
+    &#34;&#34;&#34;Average detected windows once, excluding held/undetected tracking windows.
+
+    Power is averaged in the linear domain, then returned in dB. Directions
+    are unweighted 3-D unit-vector means; opposing directions can be undefined.
+    This state lives on the server, independently of browser/SSE frame loss.
+    &#34;&#34;&#34;
+
+    def __init__(self, stream_id, *, max_sources=20):
+        if isinstance(max_sources, bool) or not isinstance(max_sources, int) or max_sources &lt; 1:
+            raise ValueError(&#34;max_sources must be a positive integer&#34;)
+        self.stream_id = stream_id
+        self.active = {}
+        self.completed = deque(maxlen=max_sources)
+        self.revision = 0
+        self.last_end = None
+        self.sample_rate = None
+
+    def snapshot(self):
+        # Completed records are immutable after publication.
+        return {&#34;stream_id&#34;: self.stream_id, &#34;revision&#34;: self.revision,
+                &#34;sources&#34;: list(self.completed)}
+
+    def update(self, result, targets=()):
+        if not isinstance(result, TrackerResult):
+            raise TypeError(&#34;SourceHistory requires a TrackerResult&#34;)
+        if self.last_end is not None and result.sample_end &lt;= self.last_end:
+            raise ValueError(&#34;source history sample_end must increase strictly&#34;)
+        if self.sample_rate is not None and result.sample_rate != self.sample_rate:
+            raise ValueError(&#34;source history sample_rate changed&#34;)
+        for source in result.sources:
+            key = int(source[&#34;source_id&#34;])
+            if key not in self.active:
+                angles = direction(source)
+                self.active[key] = SourceStatistics(key, int(result.sample_rate), int(result.sample_start),
+                                                     angles, dict(angles), int(result.sample_end))
+            self.active[key].observe(source, result.sample_end)
+        for target in targets:
+            if target[&#34;source_id&#34;] in self.active:
+                self.active[target[&#34;source_id&#34;]].audio_stream_id = target[&#34;audio_stream_id&#34;]
+        changed = False
+        for key in result.expired_source_ids:
+            if key in self.active:
+                record = self.active.pop(key).completed(result.sample_end, &#34;expired&#34;)
+                self.completed.append(record)
+                changed = True
+        self.last_end = int(result.sample_end)
+        self.sample_rate = int(result.sample_rate)
+        if changed:
+            self.revision += 1
+        return changed
+
+    def finish(self, *, reason=&#34;input_stopped&#34;):
+        if not self.active:
+            return False
+        completed_end = self.last_end if self.last_end is not None else max(stat.sample_end for stat in self.active.values())
+        for key in sorted(self.active):
+            self.completed.append(self.active[key].completed(completed_end, reason))
+        self.active.clear()
+        self.revision += 1
+        return True</code></pre>
+</details>
+<div class="desc"><p>Average detected windows once, excluding held/undetected tracking windows.</p>
+<p>Power is averaged in the linear domain, then returned in dB. Directions
+are unweighted 3-D unit-vector means; opposing directions can be undefined.
+This state lives on the server, independently of browser/SSE frame loss.</p></div>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.source_history.SourceHistory.finish"><code class="name flex">
+<span>def <span class="ident">finish</span></span>(<span>self, *, reason='input_stopped')</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def finish(self, *, reason=&#34;input_stopped&#34;):
+    if not self.active:
+        return False
+    completed_end = self.last_end if self.last_end is not None else max(stat.sample_end for stat in self.active.values())
+    for key in sorted(self.active):
+        self.completed.append(self.active[key].completed(completed_end, reason))
+    self.active.clear()
+    self.revision += 1
+    return True</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceHistory.snapshot"><code class="name flex">
+<span>def <span class="ident">snapshot</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def snapshot(self):
+    # Completed records are immutable after publication.
+    return {&#34;stream_id&#34;: self.stream_id, &#34;revision&#34;: self.revision,
+            &#34;sources&#34;: list(self.completed)}</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceHistory.update"><code class="name flex">
+<span>def <span class="ident">update</span></span>(<span>self, result, targets=())</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def update(self, result, targets=()):
+    if not isinstance(result, TrackerResult):
+        raise TypeError(&#34;SourceHistory requires a TrackerResult&#34;)
+    if self.last_end is not None and result.sample_end &lt;= self.last_end:
+        raise ValueError(&#34;source history sample_end must increase strictly&#34;)
+    if self.sample_rate is not None and result.sample_rate != self.sample_rate:
+        raise ValueError(&#34;source history sample_rate changed&#34;)
+    for source in result.sources:
+        key = int(source[&#34;source_id&#34;])
+        if key not in self.active:
+            angles = direction(source)
+            self.active[key] = SourceStatistics(key, int(result.sample_rate), int(result.sample_start),
+                                                 angles, dict(angles), int(result.sample_end))
+        self.active[key].observe(source, result.sample_end)
+    for target in targets:
+        if target[&#34;source_id&#34;] in self.active:
+            self.active[target[&#34;source_id&#34;]].audio_stream_id = target[&#34;audio_stream_id&#34;]
+    changed = False
+    for key in result.expired_source_ids:
+        if key in self.active:
+            record = self.active.pop(key).completed(result.sample_end, &#34;expired&#34;)
+            self.completed.append(record)
+            changed = True
+    self.last_end = int(result.sample_end)
+    self.sample_rate = int(result.sample_rate)
+    if changed:
+        self.revision += 1
+    return changed</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+</dl>
+</dd>
+<dt id="micarrayx.online.source_history.SourceStatistics"><code class="flex name class">
+<span>class <span class="ident">SourceStatistics</span></span>
+<span>(</span><span>source_id: int,<br>sample_rate: int,<br>sample_start: int,<br>start_direction: dict,<br>end_direction: dict,<br>sample_end: int,<br>audio_stream_id: str | None = None,<br>observation_count: int = 0,<br>power_count: int = 0,<br>log_power_sum: float = -inf,<br>vector_sum: numpy.ndarray = &lt;factory&gt;)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">@dataclass
+class SourceStatistics:
+    source_id: int
+    sample_rate: int
+    sample_start: int
+    start_direction: dict
+    end_direction: dict
+    sample_end: int
+    audio_stream_id: str | None = None
+    observation_count: int = 0
+    power_count: int = 0
+    log_power_sum: float = -math.inf
+    vector_sum: np.ndarray = field(default_factory=lambda: np.zeros(3))
+
+    def observe(self, source, sample_end):
+        self.end_direction = direction(source)
+        self.sample_end = int(sample_end)
+        self.observation_count += 1
+        azimuth, elevation = map(math.radians, self.end_direction.values())
+        self.vector_sum += [math.cos(elevation) * math.cos(azimuth),
+                            math.cos(elevation) * math.sin(azimuth), math.sin(elevation)]
+        power = source.get(&#34;power_db&#34;)
+        if isinstance(power, (int, float, np.integer, np.floating)) and math.isfinite(power):
+            self.log_power_sum = float(np.logaddexp(self.log_power_sum, float(power) * DB_TO_LOG))
+            self.power_count += 1
+
+    def completed(self, sample_end, reason):
+        norm = np.linalg.norm(self.vector_sum)
+        mean_direction = None
+        if norm &gt; self.observation_count * 1e-12:
+            x, y, z = self.vector_sum
+            horizontal = math.hypot(x, y)
+            mean_direction = {
+                &#34;azimuth_deg&#34;: float(math.degrees(math.atan2(y, x))) if horizontal &gt; norm * 1e-12 else None,
+                &#34;elevation_deg&#34;: float(math.degrees(math.atan2(z, horizontal)))}
+        return {
+            &#34;source_id&#34;: self.source_id, &#34;audio_stream_id&#34;: self.audio_stream_id,
+            &#34;sample_rate&#34;: self.sample_rate, &#34;sample_start&#34;: self.sample_start,
+            &#34;sample_end&#34;: self.sample_end, &#34;completed_sample_end&#34;: int(sample_end),
+            &#34;observation_count&#34;: self.observation_count,
+            &#34;mean_power_db&#34;: ((self.log_power_sum - math.log(self.power_count)) / DB_TO_LOG
+                              if self.power_count else None),
+            &#34;start_direction&#34;: dict(self.start_direction), &#34;end_direction&#34;: dict(self.end_direction),
+            &#34;mean_direction&#34;: mean_direction, &#34;reason&#34;: reason,
+        }</code></pre>
+</details>
+<div class="desc"><p>SourceStatistics(source_id: int, sample_rate: int, sample_start: int, start_direction: dict, end_direction: dict, sample_end: int, audio_stream_id: str | None = None, observation_count: int = 0, power_count: int = 0, log_power_sum: float = -inf, vector_sum: numpy.ndarray = <factory>)</p></div>
+<h3>Instance variables</h3>
+<dl>
+<dt id="micarrayx.online.source_history.SourceStatistics.audio_stream_id"><code class="name">var <span class="ident">audio_stream_id</span> : str | None</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceStatistics.end_direction"><code class="name">var <span class="ident">end_direction</span> : dict</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceStatistics.log_power_sum"><code class="name">var <span class="ident">log_power_sum</span> : float</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceStatistics.observation_count"><code class="name">var <span class="ident">observation_count</span> : int</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceStatistics.power_count"><code class="name">var <span class="ident">power_count</span> : int</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceStatistics.sample_end"><code class="name">var <span class="ident">sample_end</span> : int</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceStatistics.sample_rate"><code class="name">var <span class="ident">sample_rate</span> : int</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceStatistics.sample_start"><code class="name">var <span class="ident">sample_start</span> : int</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceStatistics.source_id"><code class="name">var <span class="ident">source_id</span> : int</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceStatistics.start_direction"><code class="name">var <span class="ident">start_direction</span> : dict</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceStatistics.vector_sum"><code class="name">var <span class="ident">vector_sum</span> : numpy.ndarray</code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+</dl>
+<h3>Methods</h3>
+<dl>
+<dt id="micarrayx.online.source_history.SourceStatistics.completed"><code class="name flex">
+<span>def <span class="ident">completed</span></span>(<span>self, sample_end, reason)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def completed(self, sample_end, reason):
+    norm = np.linalg.norm(self.vector_sum)
+    mean_direction = None
+    if norm &gt; self.observation_count * 1e-12:
+        x, y, z = self.vector_sum
+        horizontal = math.hypot(x, y)
+        mean_direction = {
+            &#34;azimuth_deg&#34;: float(math.degrees(math.atan2(y, x))) if horizontal &gt; norm * 1e-12 else None,
+            &#34;elevation_deg&#34;: float(math.degrees(math.atan2(z, horizontal)))}
+    return {
+        &#34;source_id&#34;: self.source_id, &#34;audio_stream_id&#34;: self.audio_stream_id,
+        &#34;sample_rate&#34;: self.sample_rate, &#34;sample_start&#34;: self.sample_start,
+        &#34;sample_end&#34;: self.sample_end, &#34;completed_sample_end&#34;: int(sample_end),
+        &#34;observation_count&#34;: self.observation_count,
+        &#34;mean_power_db&#34;: ((self.log_power_sum - math.log(self.power_count)) / DB_TO_LOG
+                          if self.power_count else None),
+        &#34;start_direction&#34;: dict(self.start_direction), &#34;end_direction&#34;: dict(self.end_direction),
+        &#34;mean_direction&#34;: mean_direction, &#34;reason&#34;: reason,
+    }</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.source_history.SourceStatistics.observe"><code class="name flex">
+<span>def <span class="ident">observe</span></span>(<span>self, source, sample_end)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def observe(self, source, sample_end):
+    self.end_direction = direction(source)
+    self.sample_end = int(sample_end)
+    self.observation_count += 1
+    azimuth, elevation = map(math.radians, self.end_direction.values())
+    self.vector_sum += [math.cos(elevation) * math.cos(azimuth),
+                        math.cos(elevation) * math.sin(azimuth), math.sin(elevation)]
+    power = source.get(&#34;power_db&#34;)
+    if isinstance(power, (int, float, np.integer, np.floating)) and math.isfinite(power):
+        self.log_power_sum = float(np.logaddexp(self.log_power_sum, float(power) * DB_TO_LOG))
+        self.power_count += 1</code></pre>
+</details>
+<div class="desc"></div>
+</dd>
+</dl>
+</dd>
+</dl>
+</section>
+</article>
+<nav id="sidebar">
+<div class="toc">
+<ul></ul>
+</div>
+<ul id="index">
+<li><h3>Super-module</h3>
+<ul>
+<li><code><a title="micarrayx.online" href="index.html">micarrayx.online</a></code></li>
+</ul>
+</li>
+<li><h3><a href="#header-functions">Functions</a></h3>
+<ul class="">
+<li><code><a title="micarrayx.online.source_history.direction" href="#micarrayx.online.source_history.direction">direction</a></code></li>
+</ul>
+</li>
+<li><h3><a href="#header-classes">Classes</a></h3>
+<ul>
+<li>
+<h4><code><a title="micarrayx.online.source_history.SourceHistory" href="#micarrayx.online.source_history.SourceHistory">SourceHistory</a></code></h4>
+<ul class="">
+<li><code><a title="micarrayx.online.source_history.SourceHistory.finish" href="#micarrayx.online.source_history.SourceHistory.finish">finish</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceHistory.snapshot" href="#micarrayx.online.source_history.SourceHistory.snapshot">snapshot</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceHistory.update" href="#micarrayx.online.source_history.SourceHistory.update">update</a></code></li>
+</ul>
+</li>
+<li>
+<h4><code><a title="micarrayx.online.source_history.SourceStatistics" href="#micarrayx.online.source_history.SourceStatistics">SourceStatistics</a></code></h4>
+<ul class="two-column">
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.audio_stream_id" href="#micarrayx.online.source_history.SourceStatistics.audio_stream_id">audio_stream_id</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.completed" href="#micarrayx.online.source_history.SourceStatistics.completed">completed</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.end_direction" href="#micarrayx.online.source_history.SourceStatistics.end_direction">end_direction</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.log_power_sum" href="#micarrayx.online.source_history.SourceStatistics.log_power_sum">log_power_sum</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.observation_count" href="#micarrayx.online.source_history.SourceStatistics.observation_count">observation_count</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.observe" href="#micarrayx.online.source_history.SourceStatistics.observe">observe</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.power_count" href="#micarrayx.online.source_history.SourceStatistics.power_count">power_count</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.sample_end" href="#micarrayx.online.source_history.SourceStatistics.sample_end">sample_end</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.sample_rate" href="#micarrayx.online.source_history.SourceStatistics.sample_rate">sample_rate</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.sample_start" href="#micarrayx.online.source_history.SourceStatistics.sample_start">sample_start</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.source_id" href="#micarrayx.online.source_history.SourceStatistics.source_id">source_id</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.start_direction" href="#micarrayx.online.source_history.SourceStatistics.start_direction">start_direction</a></code></li>
+<li><code><a title="micarrayx.online.source_history.SourceStatistics.vector_sum" href="#micarrayx.online.source_history.SourceStatistics.vector_sum">vector_sum</a></code></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</nav>
+</main>
+<footer id="footer">
+<p>Generated by <a href="https://pdoc3.github.io/pdoc" title="pdoc: Python API documentation generator"><cite>pdoc</cite> 0.11.6</a>.</p>
+</footer>
+</body>
+</html>

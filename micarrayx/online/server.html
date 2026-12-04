@@ -42,6 +42,7 @@ TrackerResult.to_dict(include_spectrum=True), channel levels, and timing.
 GET /api/config and /api/status provide JSON snapshots; /health reports health.
 PATCH /api/config atomically changes localization/tracking parameters.
 GET/PATCH /api/transcription snapshots/controls per-source opt-in transcription.
+GET /api/source-history and source_history SSE events expose completed source statistics.
 Only one capture/processing worker runs, independently of browser connections.</p>
 </section>
 <section>
@@ -283,6 +284,8 @@ May be extended, do not override.</p></div>
             self._json(200, service.configuration())
         elif path == &#34;/api/transcription&#34;:
             self._json(200, service.transcriber.snapshot())
+        elif path == &#34;/api/source-history&#34;:
+            self._json(200, service.source_history_snapshot())
         elif path in (&#34;/api/status&#34;, &#34;/health&#34;):
             status = service.status()
             self._json(503 if path == &#34;/health&#34; and status[&#34;state&#34;] == &#34;error&#34; else 200, status)
@@ -447,6 +450,8 @@ e.g. "text/html" or "text/plain".</p></div>
         self._json(200, service.configuration())
     elif path == &#34;/api/transcription&#34;:
         self._json(200, service.transcriber.snapshot())
+    elif path == &#34;/api/source-history&#34;:
+        self._json(200, service.source_history_snapshot())
     elif path in (&#34;/api/status&#34;, &#34;/health&#34;):
         status = service.status()
         self._json(503 if path == &#34;/health&#34; and status[&#34;state&#34;] == &#34;error&#34; else 200, status)
@@ -583,6 +588,7 @@ before writing the output to stderr.</p></div>
         self.capture_factory = capture_factory or PyAudioCapture
         self.client_queue_size = client_queue_size
         self.stream_id = str(uuid.uuid4())
+        self.source_history = SourceHistory(self.stream_id)
         self._lock = threading.RLock()
         self._processing_lock = threading.RLock()
         self.transcriber = SourceTranscriber(self.stream_id, self._publish, self._lock,
@@ -628,7 +634,18 @@ before writing the output to stderr.</p></div>
                     &#34;latency_samples&#34;: self.enhancer.latency_samples if self.enhancer else 0,
                     &#34;pre_roll_samples&#34;: self.enhancer.history_samples if self.enhancer else 0},
             &#34;transcription&#34;: self.transcriber.capability(),
+            &#34;source_history&#34;: {&#34;enabled&#34;: True, &#34;max_sources&#34;: 20,
+                               &#34;power_average&#34;: &#34;linear_music_power&#34;, &#34;direction_average&#34;: &#34;3d_unit_vector&#34;},
         }
+
+    def source_history_snapshot(self):
+        with self._lock:
+            return self.source_history.snapshot()
+
+    def _finish_source_history(self, reason):
+        with self._processing_lock, self._lock:
+            if self.source_history.finish(reason=reason):
+                self._publish(&#34;source_history&#34;, self.source_history.snapshot())
 
     def update_transcription(self, changes):
         &#34;&#34;&#34;Enable/disable a live source&#39;s transcription, shared by all viewers.&#34;&#34;&#34;
@@ -745,6 +762,7 @@ before writing the output to stderr.</p></div>
                 initial.append((&#34;frame&#34;, self._latest))
                 initial.extend((&#34;audio&#34;, packet) for packet in self._latest_audio.values())
             initial.append((&#34;transcription&#34;, self.transcriber.snapshot()))
+            initial.append((&#34;source_history&#34;, self.source_history.snapshot()))
             return queue, initial
 
     def unsubscribe(self, queue):
@@ -786,6 +804,7 @@ before writing the output to stderr.</p></div>
             LOGGER.exception(&#34;Audio processing failed&#34;)
             self._set_state(&#34;error&#34;, str(exc))
         finally:
+            self._finish_source_history(&#34;input_error&#34; if self._state == &#34;error&#34; else &#34;input_stopped&#34;)
             self.transcriber.finish()
             self.finished.set()
 
@@ -810,10 +829,13 @@ before writing the output to stderr.</p></div>
                 self._publish_audio(ended)
             gsc_ms = (time.perf_counter() - gsc_started) * 1000
             with self._lock:
+                if self.source_history.update(tracked, self.enhancer.targets if self.enhancer else []):
+                    self._publish(&#34;source_history&#34;, self.source_history.snapshot())
                 self._sequence += 1
                 frame = {&#34;stream_id&#34;: self.stream_id, &#34;sequence&#34;: self._sequence,
                          &#34;config_revision&#34;: self.config[&#34;config_revision&#34;],
                          &#34;transcription_revision&#34;: self.transcriber.revision,
+                         &#34;source_history_revision&#34;: self.source_history.revision,
                          &#34;published_at&#34;: time.time(), &#34;result&#34;: tracked.to_dict(include_spectrum=True),
                          &#34;levels&#34;: levels, &#34;processing_ms&#34;: music_ms / len(results),
                          &#34;gsc_processing_ms&#34;: gsc_ms,
@@ -835,7 +857,9 @@ before writing the output to stderr.</p></div>
             if self._thread.is_alive():
                 LOGGER.warning(&#34;Audio worker has not stopped yet&#34;)
         else:
-            self.finished.set()</code></pre>
+            self.finished.set()
+        if self._thread is None or not self._thread.is_alive():
+            self._finish_source_history(&#34;input_error&#34; if self._state == &#34;error&#34; else &#34;input_stopped&#34;)</code></pre>
 </details>
 <div class="desc"><p>Own the audio worker and bounded queues for any number of SSE viewers.</p>
 <p>Slow viewers lose old outgoing events, never capture/processing samples.
@@ -857,6 +881,20 @@ capture_factory is injectable for tests and alternate streaming inputs.</p></div
         return self.config</code></pre>
 </details>
 <div class="desc"><p>Return the current immutable-by-replacement configuration snapshot.</p></div>
+</dd>
+<dt id="micarrayx.online.server.OnlineMusicService.source_history_snapshot"><code class="name flex">
+<span>def <span class="ident">source_history_snapshot</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def source_history_snapshot(self):
+    with self._lock:
+        return self.source_history.snapshot()</code></pre>
+</details>
+<div class="desc"></div>
 </dd>
 <dt id="micarrayx.online.server.OnlineMusicService.start"><code class="name flex">
 <span>def <span class="ident">start</span></span>(<span>self)</span>
@@ -907,7 +945,9 @@ capture_factory is injectable for tests and alternate streaming inputs.</p></div
         if self._thread.is_alive():
             LOGGER.warning(&#34;Audio worker has not stopped yet&#34;)
     else:
-        self.finished.set()</code></pre>
+        self.finished.set()
+    if self._thread is None or not self._thread.is_alive():
+        self._finish_source_history(&#34;input_error&#34; if self._state == &#34;error&#34; else &#34;input_stopped&#34;)</code></pre>
 </details>
 <div class="desc"></div>
 </dd>
@@ -929,6 +969,7 @@ capture_factory is injectable for tests and alternate streaming inputs.</p></div
             initial.append((&#34;frame&#34;, self._latest))
             initial.extend((&#34;audio&#34;, packet) for packet in self._latest_audio.values())
         initial.append((&#34;transcription&#34;, self.transcriber.snapshot()))
+        initial.append((&#34;source_history&#34;, self.source_history.snapshot()))
         return queue, initial</code></pre>
 </details>
 <div class="desc"><p>Return a queue and an atomic initial snapshot for a new viewer.</p></div>
@@ -1088,6 +1129,7 @@ processing first, publication second; HTTP status reads remain cheap.</p></div>
 <h4><code><a title="micarrayx.online.server.OnlineMusicService" href="#micarrayx.online.server.OnlineMusicService">OnlineMusicService</a></code></h4>
 <ul class="">
 <li><code><a title="micarrayx.online.server.OnlineMusicService.configuration" href="#micarrayx.online.server.OnlineMusicService.configuration">configuration</a></code></li>
+<li><code><a title="micarrayx.online.server.OnlineMusicService.source_history_snapshot" href="#micarrayx.online.server.OnlineMusicService.source_history_snapshot">source_history_snapshot</a></code></li>
 <li><code><a title="micarrayx.online.server.OnlineMusicService.start" href="#micarrayx.online.server.OnlineMusicService.start">start</a></code></li>
 <li><code><a title="micarrayx.online.server.OnlineMusicService.status" href="#micarrayx.online.server.OnlineMusicService.status">status</a></code></li>
 <li><code><a title="micarrayx.online.server.OnlineMusicService.stop" href="#micarrayx.online.server.OnlineMusicService.stop">stop</a></code></li>

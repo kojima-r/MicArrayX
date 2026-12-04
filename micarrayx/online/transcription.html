@@ -187,7 +187,7 @@ speech is committed every max_seconds to bound latency and provider buffers.</p>
 </dd>
 <dt id="micarrayx.online.transcription.SourceTranscriber"><code class="flex name class">
 <span>class <span class="ident">SourceTranscriber</span></span>
-<span>(</span><span>stream_id,<br>publish,<br>lock,<br>*,<br>api_key=None,<br>enabled=True,<br>threshold_db=-45.0,<br>silence_seconds=0.6,<br>max_seconds=12.0,<br>worker_factory=micarrayx.online.transcription.TranscriptionWorker,<br>url='wss://api.openai.com/v1/realtime?intent=transcription')</span>
+<span>(</span><span>stream_id,<br>publish,<br>lock,<br>*,<br>api_key=None,<br>enabled=True,<br>threshold_db=-45.0,<br>silence_seconds=0.6,<br>max_seconds=12.0,<br>worker_factory=micarrayx.online.transcription.TranscriptionWorker,<br>url='ws://127.0.0.1:8765/v1/realtime?intent=transcription')</span>
 </code></dt>
 <dd>
 <details class="source">
@@ -524,7 +524,7 @@ introduce zero padding, duplicate samples or clock drift.</p></div>
 </dd>
 <dt id="micarrayx.online.transcription.TranscriptionWorker"><code class="flex name class">
 <span>class <span class="ident">TranscriptionWorker</span></span>
-<span>(</span><span>target,<br>callback,<br>*,<br>api_key,<br>url='wss://api.openai.com/v1/realtime?intent=transcription',<br>threshold_db=-45.0,<br>silence_seconds=0.6,<br>max_seconds=12.0,<br>connect=None)</span>
+<span>(</span><span>target,<br>callback,<br>*,<br>api_key,<br>url='ws://127.0.0.1:8765/v1/realtime?intent=transcription',<br>threshold_db=-45.0,<br>silence_seconds=0.6,<br>max_seconds=12.0,<br>connect=None)</span>
 </code></dt>
 <dd>
 <details class="source">
