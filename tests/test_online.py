@@ -18,19 +18,30 @@ from virtual_mic.create_virtual_mic import create_config
 
 @pytest.mark.parametrize("music_step", [1, 3, 7])
 @pytest.mark.parametrize("chunk_size", [1, 173, 1024, 3000])
-@pytest.mark.parametrize("weight_type", ["uniform", "A"])
-def test_online_matches_offline_for_arbitrary_chunks(tf_config, rng, music_step, chunk_size, weight_type):
+@pytest.mark.parametrize("weight_type,steering,window,eigenvalue_weight", [
+    ("uniform", "amplitude", None, None), ("A", "amplitude", None, "normalized"),
+    ("uniform", "phase", "hamming", "none")])
+def test_online_matches_offline_for_arbitrary_chunks(tf_config, rng, music_step, chunk_size,
+                                                     weight_type, steering, window, eigenvalue_weight):
     signal = rng.normal(size=(2, 3000))
+    for entry in tf_config["tf"].values():
+        entry["mat"] = entry["mat"] * np.array([[1.], [.5]])  # Steering modes differ.
     online = OnlineMUSIC(tf_config, sample_rate=22050, music_win_size=4,
-                         music_step=music_step, weight_type=weight_type)
+                         music_step=music_step, weight_type=weight_type, steering=steering,
+                         **({} if window is None else {"window": window}),
+                         **({} if eigenvalue_weight is None else {"eigenvalue_weight": eigenvalue_weight}))
+    assert online.eigenvalue_weight == (eigenvalue_weight or "unnormalized")
+    assert online.window == (window or "conj")
     results = []
     for start in range(0, signal.shape[1], chunk_size):
         results.extend(online.process(signal[:, start:start + chunk_size]))
     # Compare only full STFT windows; the offline convenience function pads its final window.
     full_count = 1 + (signal.shape[1] - 512) // 128
-    spec = mx.stft_mch(signal, np.hamming(512), 128)[:, :full_count, online.min_bin:online.max_bin]
+    spec = mx.stft_mch(signal, mx.make_window(online.window, 512), 128)[:, :full_count, online.min_bin:online.max_bin]
     expected = compute_music_spec(spec, 1, tf_config, online.df, online.min_bin,
-                                  win_size=4, step=music_step, weight_type=weight_type).real.sum(axis=1)
+                                  win_size=4, step=music_step, weight_type=weight_type,
+                                  steering=steering,
+                                  eigenvalue_weight=online.eigenvalue_weight).real.sum(axis=1)
     assert_allclose([result.power_db for result in results], 10 * np.log10(expected + 1), atol=1e-9)
     for i, result in enumerate(results):
         assert result.sample_start == i * music_step * 128
@@ -73,7 +84,8 @@ def test_online_uses_archive_settings(tf_config):
     ({"src_num": 2}, "src_num"), ({"music_step": 0}, "music_step"),
     ({"stft_step": 513}, "stft_step"), ({"max_freq": 12000}, "max_freq"),
     ({"min_freq": 301, "max_freq": 302}, "empty"),
-    ({"weight_type": "other"}, "weight_type"),
+    ({"weight_type": "other"}, "weight_type"), ({"steering": "raw"}, "steering"),
+    ({"window": "blackman"}, "window"), ({"eigenvalue_weight": "sqrt"}, "eigenvalue_weight"),
     ({"weight_type": "A", "min_freq": 0}, "A weighting"),
 ])
 def test_online_rejects_invalid_settings(tf_config, kwargs, match):
@@ -379,3 +391,78 @@ def test_online_command_stop_file_finishes_queued_blocks(monkeypatch, tf_archive
                  "--stop-file", str(stop_file), "--output", str(output)])
     records = [json.loads(line) for line in output.read_text().splitlines()]
     assert [record["sample_end"] for record in records] == [768, 1024]
+
+
+def _ring_config(count=8):
+    """Eight microphones on a ring, one TF every 360/count degrees."""
+    mics = .05 * np.exp(1j * np.arange(8) * np.pi / 4)
+    frequencies = np.fft.rfftfreq(512, 1 / 16000)
+    config = {"samplingRate": "16000", "nfft": "512", "tf": {}}
+    for index in range(count):
+        angle = -np.pi + 2 * np.pi * index / count
+        delays = (mics.real * np.cos(angle) + mics.imag * np.sin(angle)) / 343
+        config["tf"][index] = {"position": [np.cos(angle), np.sin(angle), 0],
+                               "mat": np.exp(2j * np.pi * delays[:, None] * frequencies)}
+    return config
+
+
+def _source(config, direction_id, rng, frames=16000):
+    tf = config["tf"][direction_id]["mat"]
+    spec = rng.normal(size=(257, frames // 128)) + 1j * rng.normal(size=(257, frames // 128))
+    out = np.zeros((8, frames + 512))
+    for frame in range(spec.shape[1]):
+        out[:, frame * 128:frame * 128 + 512] += np.fft.irfft(tf * spec[:, frame], 512, axis=1)
+    return out[:, :frames] + 1e-4 * rng.normal(size=(8, frames))
+
+
+def test_azimuth_range_uses_only_selected_transfer_functions(rng):
+    config = _ring_config(36)
+    signal = _source(config, 27, rng)  # +90 degrees
+    full = OnlineMUSIC(config, src_num=1, threshold=-100).process(signal)[0]
+    limited_online = OnlineMUSIC(config, src_num=1, threshold=-100, min_deg=-90, max_deg=0)
+    assert limited_online.active_direction_ids == tuple(range(9, 19))
+    limited = limited_online.process(signal)[0]
+    assert full.sources[0]["azimuth_deg"] == pytest.approx(90)
+    # The true direction is excluded, so it cannot be reported or computed.
+    assert all(-90 <= source["azimuth_deg"] <= 0 for source in limited.sources)
+    assert np.isnan(limited.power_db[:9]).all() and np.isnan(limited.power_db[19:]).all()
+    payload = limited.to_dict(include_spectrum=True)
+    assert payload["power_db"][0] is None and payload["power_db"][9] is not None
+    json.dumps(payload, allow_nan=False)
+    # Inside the range, the subset spectrum equals the full one (same TFs, same window).
+    assert_allclose(limited.power_db[9:19], full.power_db[9:19])
+
+
+def test_partial_azimuth_range_does_not_join_its_ends(rng):
+    config = _ring_config(36)
+    # Sources at both ends of a partial range must remain two separate peaks.
+    signal = _source(config, 9, rng) + _source(config, 18, rng)   # -90 and 0 degrees
+    # Between the ~40 dB valley and ~65 dB peaks: two islands at the two ends,
+    # which a circular search would merge into one.
+    online = OnlineMUSIC(config, src_num=2, threshold=55, min_deg=-90, max_deg=0)
+    found = {round(source["azimuth_deg"]) for source in online.process(signal)[0].sources}
+    assert found == {-90, 0}
+
+
+def test_azimuth_range_includes_both_names_of_180_degrees():
+    config = _ring_config(36)
+    assert OnlineMUSIC(config, min_deg=170, max_deg=180).active_direction_ids == (0, 35)
+    assert OnlineMUSIC(config, min_deg=-180, max_deg=-170).active_direction_ids == (0, 1)
+
+
+@pytest.mark.parametrize("kwargs", [{"min_deg": 10, "max_deg": 10}, {"min_deg": 20, "max_deg": 10},
+                                    {"min_deg": -200}, {"max_deg": 200}, {"min_deg": 1, "max_deg": 2},
+                                    {"min_deg": float("nan")}])
+def test_invalid_azimuth_range_is_rejected(kwargs):
+    with pytest.raises(ValueError):
+        OnlineMUSIC(_ring_config(36), **kwargs)
+
+
+def test_live_azimuth_range_change_keeps_stream(rng):
+    config = _ring_config(36)
+    online = OnlineMUSIC(config, src_num=1, threshold=-100, music_win_size=10, music_step=10)
+    online.process(_source(config, 27, rng, 4000))
+    online.configure(min_freq=500, max_freq=2800, src_num=1, threshold=-100, min_deg=-90, max_deg=0)
+    assert online.min_deg == -90 and online.max_deg == 0
+    result = online.process(_source(config, 27, rng, 2000))[0]
+    assert np.isnan(result.power_db[27])

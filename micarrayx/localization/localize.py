@@ -23,7 +23,7 @@ import micarrayx
 from micarrayx.localization import music
 
 
-def detect_island(vec):
+def detect_island(vec, circular=True):
     """ 入力ベクトルの0以上の部分でまとまり（island）を検出する
 
     
@@ -48,7 +48,8 @@ def detect_island(vec):
                 out.append(o)
                 o = []
     if len(o) > 0:
-        if vec[0] > 0:
+        # A full circle joins its last island to the first; a partial range does not.
+        if circular and vec[0] > 0:
             if len(out) > 0:
                 out[0] = o + out[0]
             else:
@@ -58,7 +59,7 @@ def detect_island(vec):
     return out
 
 
-def detect_all_peaks(vec):
+def detect_all_peaks(vec, circular=True):
     """ 入力ベクトルのピークを検出する
 
     
@@ -72,7 +73,7 @@ def detect_all_peaks(vec):
         List: ピーク点 のリスト
 
     """
-    islands = detect_island(vec)
+    islands = detect_island(vec, circular)
     peaks = []
     for el in islands:
         max_i = None
@@ -87,7 +88,7 @@ def detect_all_peaks(vec):
     return peaks
 
 
-def detect_peak(vec):
+def detect_peak(vec, circular=True):
     """ 入力ベクトルのピークを検出する(同じ点が複数ある場合に中央をとる)
 
     
@@ -102,7 +103,7 @@ def detect_peak(vec):
 
     """
     peaks = []
-    all_peaks = detect_all_peaks(vec)
+    all_peaks = detect_all_peaks(vec, circular)
     for el in all_peaks: #同じ点が複数場合
         c = len(el[0]) // 2
         peaks.append(el[0][c])
@@ -180,14 +181,14 @@ def main():
         "--min_freq",
         metavar="F",
         type=float,
-        default=300,
+        default=500,
         help="minimum frequency of MUSIC spectrogram (Hz)",
     )
     parser.add_argument(
         "--max_freq",
         metavar="F",
         type=float,
-        default=8000,
+        default=2800,
         help="maximum frequency of MUSIC spectrogram (Hz)",
     )
     parser.add_argument(
@@ -289,6 +290,28 @@ def main():
         default=None,
         help="[output] localization file(.json)",
     )
+    parser.add_argument(
+        "--music_steering",
+        choices=music.STEERING_TYPES,
+        default="amplitude",
+        help="steering vectors: amplitude uses the transfer function as measured (default); "
+             "phase normalizes each microphone to unit magnitude (previous behavior)",
+    )
+    parser.add_argument(
+        "--music_eigenvalue_weight",
+        choices=music.EIGENVALUE_WEIGHT_TYPES,
+        default="unnormalized",
+        help="eigenvalue weighting of frequency bins: unnormalized multiplies each bin by the square root "
+             "of its largest eigenvalue as in HARK LocalizeMUSIC (default; level dependent); normalized "
+             "divides those weights by their mean; none restores the previous unweighted average",
+    )
+    parser.add_argument(
+        "--stft_window",
+        choices=micarrayx.WINDOW_TYPES,
+        default="conj",
+        help="STFT window: conj is HARK's default complex (CONJ) window (default); "
+             "hamming restores the previous behavior",
+    )
 
     args = parser.parse_args()
     if not args:
@@ -313,6 +336,9 @@ def main():
         args.music_src_num,
         args.music_win_size,
         args.music_step,
+        steering=args.music_steering,
+        window=args.stft_window,
+        eigenvalue_weight=args.music_eigenvalue_weight,
     )
 
     # save setting

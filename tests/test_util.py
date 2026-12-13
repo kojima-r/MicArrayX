@@ -79,3 +79,24 @@ def test_nearest_direction_at_antipode():
 def test_position_and_direction_lookup(tf_config):
     assert mx.nearest_position_index(tf_config, [0, 2, 0]) == 9
     assert mx.range_direction_index(tf_config, 0, 0.1) == [3]
+
+
+def test_conj_window_follows_hark_definition():
+    from micarrayx import make_window
+    window = make_window("conj", 512)
+    k = np.arange(128)
+    assert window[0] == 0 and window[256] == pytest.approx(1)
+    assert window[128] == pytest.approx(2 ** -.5, abs=1e-3)  # C = arccos(1 - sqrt(2)), rounded
+    assert np.abs(np.diff(window)).max() < .01  # Continuous across the four pieces.
+    assert np.allclose(window[k] ** 2 + window[256 - k] ** 2, 1)
+    assert np.allclose(window[1:], window[:0:-1], atol=1e-3)
+    assert np.allclose(make_window("hamming", 32), np.hamming(32))
+    assert np.allclose(make_window("HANNING", 32), np.hanning(32))
+    assert np.allclose(make_window("rectangle", 8), 1)
+
+
+@pytest.mark.parametrize("window_type,length", [("blackman", 16), ("conj", 30), ("conj", 0), ("hamming", 1.5)])
+def test_make_window_rejects_invalid_settings(window_type, length):
+    from micarrayx import make_window
+    with pytest.raises(ValueError):
+        make_window(window_type, length)

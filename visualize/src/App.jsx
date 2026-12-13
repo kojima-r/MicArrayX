@@ -18,7 +18,7 @@ function SectionTitle({ eyebrow, title, children }) {
   return <div className="section-heading"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>{children}</div>;
 }
 
-function Spectrum({ columns, latest, maxDb, threshold }) {
+function Spectrum({ columns, latest, maxDb, threshold, range }) {
   const container = useRef(null);
   const [width, setWidth] = useState(840);
   useEffect(() => {
@@ -31,7 +31,10 @@ function Spectrum({ columns, latest, maxDb, threshold }) {
   const powers = latest?.result.power_db ?? [];
   const x = (angle) => area.left + (angle + 180) / 360 * (area.right - area.left);
   const y = (power) => area.bottom - clamp(power / maxDb, 0, 1) * (area.bottom - area.top);
-  const points = columns.map((column) => [x(column.angle), y(powers[column.index] ?? 0)]);
+  // Directions outside the azimuth search range are not computed (null).
+  const points = columns.filter((column) => powers[column.index] != null).map((column) => [x(column.angle), y(powers[column.index])]);
+  const [minDeg, maxDeg] = range ?? [-180, 180];
+  const excluded = [[-180, minDeg], [maxDeg, 180]].filter(([from, to]) => to > from);
   const line = points.map(([px, py], i) => `${i === 0 ? 'M' : 'L'}${px},${py}`).join(' ');
   const fill = points.length ? `${line} L${points.at(-1)[0]},${area.bottom} L${points[0][0]},${area.bottom} Z` : '';
   return <div className="chart-container" ref={container}>
@@ -39,6 +42,7 @@ function Spectrum({ columns, latest, maxDb, threshold }) {
       <defs><linearGradient id="spectrum-fill" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#5eead4" stopOpacity=".25" /><stop offset="1" stopColor="#5eead4" stopOpacity="0" /></linearGradient></defs>
       {[0, 1, 2, 3, 4].map((tick) => <g key={tick}><line className="grid-line" x1={area.left} x2={area.right} y1={y(tick * maxDb / 4)} y2={y(tick * maxDb / 4)} /><text className="axis-text" x={area.left - 12} y={y(tick * maxDb / 4) + 4} textAnchor="end">{tick * maxDb / 4}</text></g>)}
       {[-180, -90, 0, 90, 180].map((angle) => <g key={angle}><line className="grid-line vertical" x1={x(angle)} x2={x(angle)} y1={area.top} y2={area.bottom} /><text className="axis-text" x={x(angle)} y={area.bottom + 26} textAnchor="middle">{angle}°</text></g>)}
+      {excluded.map(([from, to]) => <rect key={from} className="excluded-range" data-testid="excluded-range" x={x(from)} y={area.top} width={x(to) - x(from)} height={area.bottom - area.top} />)}
       {threshold > 0 && threshold <= maxDb && <g><line className="threshold-line" x1={area.left} x2={area.right} y1={y(threshold)} y2={y(threshold)} /><text className="axis-text" x={area.right} y={y(threshold) - 7} textAnchor="end">閾値 {threshold} dB</text></g>}
       {latest && <><path d={fill} fill="url(#spectrum-fill)" /><path d={line} className="spectrum-line" /></>}
       {latest?.result.sources.map((source) => <g key={source.direction_id}><line className="source-guide" x1={x(normalizeAngle(source.azimuth_deg))} x2={x(normalizeAngle(source.azimuth_deg))} y1={y(source.power_db)} y2={area.bottom} /><circle cx={x(normalizeAngle(source.azimuth_deg))} cy={y(source.power_db)} r="4.5" fill="#ffd07a" /></g>)}
@@ -127,7 +131,7 @@ export default function App() {
       <section className="stats-grid" aria-label="最新の定位情報"><div className="stat"><span>推定方位</span><strong className="accent-amber" data-testid="azimuth">{degrees(sources[0]?.azimuth_deg)}</strong><small>最も強い検出音源</small></div><div className="stat"><span>検出音源</span><strong>{sources.length}<small> sources</small></strong><small>想定音源数 {config?.src_num ?? '—'}</small></div><div className="stat"><span>音声入力</span><strong>{config?.channels ?? '—'}<small> ch / {config ? (config.sample_rate / 1000).toFixed(1) : '—'} kHz</small></strong><small>{config?.device ?? '仮想マイクへ接続中'}</small></div><div className="stat"><span>MUSIC処理時間</span><strong>{latest ? latest.processing_ms.toFixed(1) : '—'}<small> ms</small></strong><small>更新間隔 {config ? (config.update_interval_seconds * 1000).toFixed(0) : '—'} ms</small></div></section>
       <RuntimeSettings key={`${baseUrl}|${connectionId}|${config?.stream_id ?? ''}`} config={config}
         baseUrl={baseUrl} onApplied={stream.acceptConfig} />
-      <div className="dashboard-grid"><section className="card spectrum-card"><SectionTitle eyebrow="SPATIAL SPECTRUM" title="方向別MUSICスペクトル"><span className="line-legend"><i />MUSIC power</span></SectionTitle><Spectrum columns={columns} latest={latest} maxDb={maxDb} threshold={config?.threshold_db ?? 0} /><div className="chart-toolbar"><span>方位角 / azimuth　·　正面 0°</span><label>表示上限 <input type="range" min="40" max="140" step="10" value={maxDb} onChange={(event) => setMaxDb(Number(event.target.value))} />{maxDb} dB</label></div></section>
+      <div className="dashboard-grid"><section className="card spectrum-card"><SectionTitle eyebrow="SPATIAL SPECTRUM" title="方向別MUSICスペクトル"><span className="line-legend"><i />MUSIC power</span></SectionTitle><Spectrum columns={columns} latest={latest} maxDb={maxDb} threshold={config?.threshold_db ?? 0} range={config?.parameters?.min_deg == null ? null : [config.parameters.min_deg, config.parameters.max_deg]} /><div className="chart-toolbar"><span>方位角 / azimuth　·　正面 0°</span><label>表示上限 <input type="range" min="40" max="140" step="10" value={maxDb} onChange={(event) => setMaxDb(Number(event.target.value))} />{maxDb} dB</label></div></section>
         <section className="card"><SectionTitle eyebrow="SOURCE DIRECTION" title="音源の到来方向" /><Direction latest={latest} /></section>
         <section className="card history-card"><SectionTitle eyebrow="SPECTRUM HISTORY" title="方位スペクトルの履歴"><span className="muted">{history.length} / 180 窓</span></SectionTitle><History columns={columns} history={history} maxDb={maxDb} /></section>
         <section className="card"><SectionTitle eyebrow="MULTICHANNEL INPUT" title="チャンネル別入力レベル" /><InputLevels config={config} latest={latest} /></section>

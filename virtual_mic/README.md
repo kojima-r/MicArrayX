@@ -79,7 +79,7 @@ python virtual_mic/play_wav.py --list-devices
    ```sh
    export ALSA_CONFIG_PATH="$PWD/virtual_mic/asound.conf"
    python -m micarrayx.online.localize sample/tamago_rectf.zip \
-       --device micarrayx_capture --music-src-num 1 --thresh 33 \
+       --device micarrayx_capture --music-src-num 1 --thresh 50 \
        --output online_music.jsonl --spectrum
    ```
 
@@ -116,7 +116,7 @@ sh 01run_sim_example.sh
 sh 06run_online_music_exaple.sh
 # TFとWAVを指定し、MUSICパラメータを変更する例
 sh 06run_online_music_exaple.sh sample/tamago_rectf.zip sample/jinsei_recons.wav \
-    --music-win-size 20 --music-step 10 --thresh 33 --spectrum
+    --music-win-size 20 --music-step 10 --thresh 50 --spectrum
 ```
 
 このスクリプトは一時的なALSA設定を生成し、受信開始を確認してからWAVを一度送信します。
@@ -135,7 +135,7 @@ from micarrayx.online import OnlineMUSIC, PyAudioCapture
 
 localizer = OnlineMUSIC(
     read_hark_tf("sample/tamago_rectf.zip"),
-    src_num=1, music_win_size=50, music_step=10, threshold=33,
+    src_num=1, music_win_size=50, music_step=10, threshold=50,
 )
 with PyAudioCapture(
     "micarrayx_capture", channels=localizer.channels,

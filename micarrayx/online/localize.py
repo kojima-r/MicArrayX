@@ -25,12 +25,27 @@ def main(argv=None):
     parser.add_argument("--queue-size", type=int, default=64, help="maximum queued audio blocks")
     parser.add_argument("--stft-win-size", type=int, help="FFT length (default: transfer function nfft)")
     parser.add_argument("--stft-step", type=int, default=128)
-    parser.add_argument("--min-freq", type=float, default=300)
-    parser.add_argument("--max-freq", type=float, default=8000)
+    parser.add_argument("--stft-window", choices=("conj", "hamming", "hanning", "rectangle"), default="conj",
+                        help="MUSIC STFT window: conj is HARK's default complex window (default); "
+                             "hamming restores the previous behavior")
+    parser.add_argument("--min-freq", type=float, default=500)
+    parser.add_argument("--max-freq", type=float, default=2800)
+    parser.add_argument("--min-deg", type=float, default=-180.,
+                        help="Minimum azimuth (degrees) whose transfer functions are searched (default: -180)")
+    parser.add_argument("--max-deg", type=float, default=180.,
+                        help="Maximum azimuth (degrees) whose transfer functions are searched (default: 180)")
     parser.add_argument("--music-src-num", type=int, default=1)
     parser.add_argument("--music-win-size", type=int, default=50, help="STFT frames per covariance window")
     parser.add_argument("--music-step", type=int, default=50, help="STFT frames between MUSIC estimates")
     parser.add_argument("--music-weight-type", choices=("uniform", "A"), default="uniform")
+    parser.add_argument("--music-eigenvalue-weight", choices=("none", "normalized", "unnormalized"),
+                        default="unnormalized",
+                        help="Weight frequency bins by sqrt(largest eigenvalue): unnormalized as in HARK "
+                             "(default; power scales with input level), normalized (level independent), "
+                             "or none (previous unweighted average)")
+    parser.add_argument("--music-steering", choices=("amplitude", "phase"), default="amplitude",
+                        help="Steering vectors: amplitude uses the measured transfer function (default); "
+                             "phase uses unit-magnitude phases only (previous behavior)")
     parser.add_argument("--thresh", type=float, default=0, help="MUSIC peak threshold in dB")
     parser.add_argument("--duration", type=float, help="capture duration in seconds (default: until Ctrl-C)")
     parser.add_argument("--output", default="-", help="JSON Lines output path (default: stdout)")
@@ -52,6 +67,9 @@ def main(argv=None):
             stft_step=args.stft_step, min_freq=args.min_freq, max_freq=args.max_freq,
             src_num=args.music_src_num, music_win_size=args.music_win_size,
             music_step=args.music_step, weight_type=args.music_weight_type, threshold=args.thresh,
+            min_deg=args.min_deg, max_deg=args.max_deg,
+            steering=args.music_steering, window=args.stft_window,
+            eigenvalue_weight=args.music_eigenvalue_weight,
         )
         remaining = None if args.duration is None else int(args.duration * localizer.sample_rate)
         if remaining == 0:

@@ -51,6 +51,54 @@ def test_music_silence_and_zero_transfer_are_finite(tf_config):
     assert_allclose(power, 0)
 
 
+def test_music_amplitude_steering_uses_channel_level_differences(rng):
+    # Two directions differ only in channel gains (e.g. body shadowing), not in phase.
+    tf_config = {"tf": {
+        0: {"position": (1, 0, 0), "mat": np.ones((2, 5), complex)},
+        1: {"position": (0, 1, 0), "mat": np.tile([[2.], [.5]], (1, 5)).astype(complex)},
+    }}
+    source = rng.normal(size=(20, 5)) + 1j * rng.normal(size=(20, 5))
+    noise = 1e-3 * (rng.normal(size=(2, 20, 5)) + 1j * rng.normal(size=(2, 20, 5)))
+    spec = np.stack([2 * source, .5 * source]) + noise
+    default = compute_music_spec(spec, 1, tf_config, 100, win_size=20, step=20).real.sum(axis=1)[0]
+    phase = compute_music_spec(spec, 1, tf_config, 100, win_size=20, step=20,
+                               steering="phase").real.sum(axis=1)[0]
+    assert np.argmax(default) == 1 and default[1] > 100 * default[0]
+    assert_allclose(phase[0], phase[1])  # Phase-only vectors cannot tell them apart.
+    assert_allclose(default, compute_music_spec(spec, 1, tf_config, 100, win_size=20, step=20,
+                                                steering="amplitude").real.sum(axis=1)[0])
+
+
+@pytest.mark.parametrize("weight", ["none", "normalized", "unnormalized"])
+def test_music_eigenvalue_weight_and_level_dependence(rng, tf_config, weight):
+    source = rng.normal(size=(20, 5)) + 1j * rng.normal(size=(20, 5))
+    spec = np.stack([source, -source]) + 1e-3 * (rng.normal(size=(2, 20, 5)) + 1j * rng.normal(size=(2, 20, 5)))
+    quiet = compute_music_spec(spec, 1, tf_config, 100, win_size=20, step=20, eigenvalue_weight=weight)
+    loud = compute_music_spec(10 * spec, 1, tf_config, 100, win_size=20, step=20, eigenvalue_weight=weight)
+    unweighted = compute_music_spec(spec, 1, tf_config, 100, win_size=20, step=20, eigenvalue_weight="none")
+    corr = estimate_spatial_correlation(spec, 20, 20)[0]
+    sqrt_lambda = np.sqrt(np.linalg.eigvalsh(corr)[:, -1])
+    if weight == "unnormalized":  # HARK eq. (16): W_omega = 1, times sqrt(lambda_1).
+        assert_allclose(quiet, unweighted * 5 * sqrt_lambda[None, :, None])
+        assert_allclose(loud, 10 * quiet)  # Power follows the input amplitude.
+    elif weight == "normalized":
+        assert_allclose(quiet, unweighted * (sqrt_lambda / sqrt_lambda.mean())[None, :, None])
+        assert_allclose(loud, quiet)
+    else:
+        assert_allclose(loud, quiet)
+    assert_array_equal(np.argmax(quiet.real.sum(axis=1), axis=1), [1])
+
+
+def test_music_rejects_unknown_eigenvalue_weight(tf_config):
+    with pytest.raises(ValueError, match="eigenvalue_weight"):
+        compute_music_spec(np.ones((2, 10, 5)), 1, tf_config, 100, win_size=5, eigenvalue_weight="sqrt")
+
+
+def test_music_rejects_unknown_steering(tf_config):
+    with pytest.raises(ValueError, match="steering"):
+        compute_music_spec(np.ones((2, 10, 5)), 1, tf_config, 100, win_size=5, steering="raw")
+
+
 def test_music_requires_noise_subspace(tf_config):
     with pytest.raises(ValueError, match="src_num"):
         compute_music_spec(np.ones((2, 10, 5)), 2, tf_config, 100, win_size=5)

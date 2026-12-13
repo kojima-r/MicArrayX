@@ -3,7 +3,7 @@
 GET /api/events streams config, status, frame, enhanced mono audio and transcription events. Each frame contains
 TrackerResult.to_dict(include_spectrum=True), channel levels, and timing.
 GET /api/config and /api/status provide JSON snapshots; /health reports health.
-PATCH /api/config atomically changes localization/tracking parameters.
+PATCH /api/config atomically changes input gain and localization/tracking parameters.
 GET/PATCH /api/transcription snapshots/controls per-source opt-in transcription.
 GET /api/source-history and source_history SSE events expose completed source statistics.
 Only one capture/processing worker runs, independently of browser connections.
@@ -33,6 +33,26 @@ from .source_history import SourceHistory
 from .transcription import SourceTranscriber
 
 LOGGER = logging.getLogger(__name__)
+INPUT_GAIN_RANGE_DB = (-40., 40.)
+
+
+def validate_input_gain(gain_db):
+    """Return a finite software input gain in dB within INPUT_GAIN_RANGE_DB."""
+    try:
+        finite = math.isfinite(gain_db)
+    except (TypeError, OverflowError):
+        finite = False
+    low, high = INPUT_GAIN_RANGE_DB
+    if isinstance(gain_db, bool) or not finite or not low <= gain_db <= high:
+        raise ValueError(f"input_gain_db must be a number between {low:g} and {high:g} dB")
+    return float(gain_db)
+
+
+def apply_input_gain(block, gain_db):
+    """Scale normalized PCM and saturate at full scale like an ADC."""
+    if gain_db == 0:
+        return block
+    return np.clip(block * 10 ** (gain_db / 20), -1., 1.)
 
 
 def channel_levels(block, *, sample_width=2):
@@ -56,10 +76,11 @@ class OnlineMusicService:
     def __init__(self, localizer, *, device="micarrayx_capture", sample_width=2,
                  chunk_size=1024, queue_size=64, client_queue_size=32, capture_factory=None,
                  gsc_enabled=True, gsc_mode="ds", gsc_win_size=50, gsc_step=10,
-                 tracker_max_diff=10., tracker_min_interval=1.,
+                 tracker_max_diff=10., tracker_min_interval=1., input_gain_db=0.,
                  transcription_options=None):
         if not isinstance(client_queue_size, int) or client_queue_size < 1:
             raise ValueError("client_queue_size must be a positive integer")
+        self.input_gain_db = validate_input_gain(input_gain_db)
         self.localizer = localizer
         self.tracker = SourceTracker(max_diff=tracker_max_diff, min_interval=tracker_min_interval)
         self.enhancer = (DirectionalGSCBank(
@@ -97,15 +118,24 @@ class OnlineMusicService:
         self.config = {
             "protocol_version": 3, "stream_id": self.stream_id, "device": str(device),
             "config_revision": 0,
-            "parameters": {"min_freq": localizer.min_freq, "max_freq": localizer.max_freq,
+            "parameters": {"input_gain_db": self.input_gain_db,
+                           "min_freq": localizer.min_freq, "max_freq": localizer.max_freq,
                            "music_src_num": localizer.src_num, "thresh": localizer.threshold,
+                           "min_deg": localizer.min_deg, "max_deg": localizer.max_deg,
                            "max_diff_deg": self.tracker.max_diff,
                            "min_interval_seconds": self.tracker.min_interval},
+            # Only these transfer functions are used; other power_db entries are null.
+            "active_direction_ids": [int(key) for key in localizer.active_direction_ids],
             "channels": localizer.channels, "sample_rate": localizer.sample_rate,
-            "sample_width": sample_width, "fft_len": localizer.fft_len,
+            "sample_width": sample_width,
+            "input_gain": {"min_db": INPUT_GAIN_RANGE_DB[0], "max_db": INPUT_GAIN_RANGE_DB[1],
+                           "mode": "software", "clipping": "full_scale"},
+            "fft_len": localizer.fft_len,
             "stft_step": localizer.stft_step, "music_win_size": localizer.music_win_size,
             "music_step": localizer.music_step, "src_num": localizer.src_num,
             "threshold_db": localizer.threshold, "weight_type": localizer.weight_type,
+            "steering": localizer.steering, "window": localizer.window,
+            "eigenvalue_weight": localizer.eigenvalue_weight,
             "min_freq": localizer.min_bin * localizer.df,
             "max_freq_exclusive": localizer.max_bin * localizer.df,
             "update_interval_seconds": localizer.music_step * localizer.stft_step / localizer.sample_rate,
@@ -166,7 +196,7 @@ class OnlineMusicService:
         if not isinstance(changes, dict) or not changes:
             raise ValueError("Supply a nonempty JSON object of parameters")
         normalized = {}
-        allowed = {"min_freq", "max_freq", "music_src_num", "thresh",
+        allowed = {"input_gain_db", "min_freq", "max_freq", "music_src_num", "thresh", "min_deg", "max_deg",
                    "max_diff_deg", "min_interval_seconds"}
         for key, value in changes.items():
             if not isinstance(key, str):
@@ -185,16 +215,20 @@ class OnlineMusicService:
             current = self.configuration()
             parameters = {**current["parameters"], **normalized}
             localizer = self.localizer
+            input_gain_db = validate_input_gain(parameters["input_gain_db"])
             low, high = localizer.validate_parameters(
                 min_freq=parameters["min_freq"], max_freq=parameters["max_freq"],
-                src_num=parameters["music_src_num"], threshold=parameters["thresh"])
+                src_num=parameters["music_src_num"], threshold=parameters["thresh"],
+                min_deg=parameters["min_deg"], max_deg=parameters["max_deg"])
             validated_tracker = SourceTracker(max_diff=parameters["max_diff_deg"],
                                                min_interval=parameters["min_interval_seconds"])
             if parameters == current["parameters"]:
                 return current
             # All validation finishes before any live state is changed.
+            self.input_gain_db = input_gain_db
             localizer.configure(min_freq=parameters["min_freq"], max_freq=parameters["max_freq"],
-                                src_num=parameters["music_src_num"], threshold=parameters["thresh"])
+                                src_num=parameters["music_src_num"], threshold=parameters["thresh"],
+                                min_deg=parameters["min_deg"], max_deg=parameters["max_deg"])
             self.tracker.configure(max_diff=validated_tracker.max_diff,
                                    min_interval=validated_tracker.min_interval)
             if self.enhancer:
@@ -205,6 +239,7 @@ class OnlineMusicService:
                        "parameters": parameters, "src_num": localizer.src_num,
                        "threshold_db": localizer.threshold, "min_freq": low * localizer.df,
                        "max_freq_exclusive": high * localizer.df,
+                       "active_direction_ids": [int(key) for key in localizer.active_direction_ids],
                        "tracker": {**current["tracker"], "max_diff_deg": self.tracker.max_diff,
                                    "min_interval_seconds": self.tracker.min_interval}}
             with self._lock:
@@ -294,6 +329,8 @@ class OnlineMusicService:
             self.finished.set()
 
     def _process_block(self, block):
+        # Gain precedes levels, MUSIC, GSC and transcription, as a preamp would.
+        block = apply_input_gain(block, self.input_gain_db)
         started = time.perf_counter()
         results = self.localizer.process(block)
         music_ms = (time.perf_counter() - started) * 1000
@@ -478,17 +515,38 @@ def main(argv=None):
     parser.add_argument("--sample-rate", type=int)
     parser.add_argument("--sample-width", type=int, choices=(1, 2, 3, 4), default=2)
     parser.add_argument("--chunk-size", type=int, default=1024)
+    parser.add_argument("--input-gain-db", type=float, default=0.,
+                        help="Software input gain in dB, -40 to 40; adjustable at runtime (default: 0)")
     parser.add_argument("--queue-size", type=int, default=64)
     parser.add_argument("--client-queue-size", type=int, default=32)
     parser.add_argument("--stft-win-size", type=int)
     parser.add_argument("--stft-step", type=int, default=128)
-    parser.add_argument("--min-freq", type=float, default=300)
-    parser.add_argument("--max-freq", type=float, default=8000)
+    parser.add_argument("--stft-window", choices=("conj", "hamming", "hanning", "rectangle"), default="conj",
+                        help="MUSIC STFT window: conj is HARK's default complex window (default); "
+                             "hamming restores the previous behavior")
+    parser.add_argument("--min-freq", type=float, default=500)
+    parser.add_argument("--max-freq", type=float, default=2800)
+    parser.add_argument("--min-deg", type=float, default=-180.,
+                        help="Minimum azimuth (degrees) whose transfer functions are searched (default: -180)")
+    parser.add_argument("--max-deg", type=float, default=180.,
+                        help="Maximum azimuth (degrees) whose transfer functions are searched (default: 180)")
     parser.add_argument("--music-src-num", type=int, default=2)
     parser.add_argument("--music-win-size", type=int, default=50)
     parser.add_argument("--music-step", type=int, default=50)
     parser.add_argument("--music-weight-type", choices=("uniform", "A"), default="uniform")
-    parser.add_argument("--thresh", type=float, default=33)
+    parser.add_argument("--music-eigenvalue-weight", choices=("none", "normalized", "unnormalized"),
+                        default="unnormalized",
+                        help="Weight frequency bins by sqrt(largest eigenvalue): unnormalized as in HARK "
+                             "(default; power scales with input level), normalized (level independent), "
+                             "or none (previous unweighted average)")
+    parser.add_argument("--music-steering", choices=("amplitude", "phase"), default="amplitude",
+                        help="Steering vectors: amplitude uses the measured transfer function (default); "
+                             "phase uses unit-magnitude phases only (previous behavior)")
+    # With the default HARK-style eigenvalue weighting, simulated/virtual-mic test
+    # WAVs have a ~30 dB floor; 50 dB separates their sources (see README).
+    parser.add_argument("--thresh", type=float, default=50,
+                        help="MUSIC peak threshold in dB (default: 50; level dependent with "
+                             "--music-eigenvalue-weight unnormalized)")
     parser.add_argument("--tracker-max-diff", "--max-diff", type=float, default=10.,
                         help="Maximum 3-D direction difference for matching a source (degrees)")
     parser.add_argument("--tracker-min-interval", "--min-interval", type=float, default=1.,
@@ -520,7 +578,9 @@ def main(argv=None):
                                 min_freq=args.min_freq, max_freq=args.max_freq,
                                 src_num=args.music_src_num, music_win_size=args.music_win_size,
                                 music_step=args.music_step, weight_type=args.music_weight_type,
-                                threshold=args.thresh)
+                                steering=args.music_steering, window=args.stft_window,
+                                eigenvalue_weight=args.music_eigenvalue_weight,
+                                threshold=args.thresh, min_deg=args.min_deg, max_deg=args.max_deg)
         service = OnlineMusicService(localizer, device=args.device, sample_width=args.sample_width,
                                      chunk_size=args.chunk_size, queue_size=args.queue_size,
                                      client_queue_size=args.client_queue_size,
@@ -528,6 +588,7 @@ def main(argv=None):
                                      gsc_win_size=args.gsc_win_size, gsc_step=args.gsc_step,
                                      tracker_max_diff=args.tracker_max_diff,
                                      tracker_min_interval=args.tracker_min_interval,
+                                     input_gain_db=args.input_gain_db,
                                      transcription_options={"threshold_db": args.transcription_threshold_db,
                                                             "silence_seconds": args.transcription_silence,
                                                             "max_seconds": args.transcription_max_turn})

@@ -12,7 +12,8 @@ import numpy as np
 import pytest
 
 from micarrayx.online import OnlineMUSIC
-from micarrayx.online.server import MusicHTTPServer, OnlineMusicService, channel_levels
+from micarrayx.online.server import (MusicHTTPServer, OnlineMusicService, apply_input_gain,
+                                     channel_levels)
 
 
 def make_service(tf_config, **kwargs):
@@ -66,6 +67,9 @@ def test_service_spectra_metadata_and_initial_snapshot(tf_config, rng):
         assert len(frame["levels"]) == 2
         assert config["gsc"]["enabled"] is True
         assert config["protocol_version"] == 3
+        assert config["steering"] == "amplitude"
+        assert config["window"] == "conj"
+        assert config["eigenvalue_weight"] == "unnormalized"
         assert frame["result"]["sources"][0]["source_id"] == 0
         assert frame["result"]["tracks"][0]["source_id"] == 0
         assert snapshot["audio"]["source_id"] == 0
@@ -327,6 +331,10 @@ def patch_config(url, changes):
     {"thresh": float("inf")}, {"thresh": "33"}, {"max_diff_deg": 181},
     {"min_interval_seconds": -1}, {"unknown": 1}, {"min_freq": 500, "max_diff_deg": -1},
     {"min_freq": 300, "min-freq": 400}, {"thresh": 10 ** 500},
+    {"input_gain_db": 40.5}, {"input_gain_db": -41}, {"input_gain_db": True},
+    {"input_gain_db": "6"}, {"input_gain_db": 6, "thresh": float("nan")},
+    {"min_deg": 10, "max_deg": 10}, {"min_deg": 30, "max_deg": 20}, {"min_deg": -181},
+    {"max_deg": 181}, {"min_deg": 10, "max_deg": 20}, {"max_deg": float("nan")},
 ])
 def test_invalid_remote_parameter_patch_is_atomic(tf_config, changes):
     service = make_service(tf_config)
@@ -340,6 +348,63 @@ def test_invalid_remote_parameter_patch_is_atomic(tf_config, changes):
             assert json.load(response) == original
     assert service.localizer.min_freq == original["parameters"]["min_freq"]
     assert service.tracker.max_diff == original["parameters"]["max_diff_deg"]
+    assert service.input_gain_db == original["parameters"]["input_gain_db"] == 0
+
+
+def test_live_azimuth_range_limits_directions_and_nulls_other_powers(tf_config):
+    service = make_service(tf_config)
+    assert service.configuration()["active_direction_ids"] == [3, 9]
+    with serve(service) as url:
+        updated = patch_config(url, {"min_deg": 45, "max_deg": 180})
+        assert updated["parameters"]["min_deg"] == 45 and updated["parameters"]["max_deg"] == 180
+        assert updated["active_direction_ids"] == [9]
+        assert service.localizer.active_direction_ids == (9,)
+
+
+def test_input_gain_scales_and_saturates_like_an_adc():
+    block = np.array([[.1, -.2], [.6, -.6]])
+    assert apply_input_gain(block, 0) is block
+    gained = apply_input_gain(block, 20 * np.log10(2))
+    np.testing.assert_allclose(gained, [[.2, -.4], [1., -1.]])
+    np.testing.assert_allclose(apply_input_gain(block, -20), block / 10)
+
+
+@pytest.mark.parametrize("gain", [-40.5, 41, float("nan")])
+def test_invalid_initial_input_gain_is_rejected(tf_config, gain):
+    with pytest.raises(ValueError, match="input_gain_db"):
+        make_service(tf_config, input_gain_db=gain)
+
+
+def test_live_input_gain_changes_levels_of_following_blocks(tf_config):
+    blocks = []
+
+    class Capture:
+        def __init__(self, **options): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def __iter__(self):
+            for index in range(6):
+                if index == 3:
+                    service.update_parameters({"input_gain_db": 20})
+                yield np.full((2, 300), .01)
+
+    service = make_service(tf_config, capture_factory=Capture, gsc_enabled=False,
+                           client_queue_size=100, input_gain_db=-6)
+    assert service.configuration()["parameters"]["input_gain_db"] == -6
+    assert service.configuration()["input_gain"]["max_db"] == 40
+    queue, _ = service.subscribe()
+    service._run()
+    while True:
+        try:
+            event, payload = queue.get_nowait()
+        except Empty:
+            break
+        if event == "frame":
+            blocks.append((json.loads(payload)["config_revision"], json.loads(payload)["levels"][0]["rms_dbfs"]))
+    assert {revision for revision, _ in blocks} == {0, 1}
+    for revision, level in blocks:
+        assert level == pytest.approx(-40 + (20 if revision else -6), abs=1e-6)
+    assert service.configuration()["parameters"]["input_gain_db"] == 20.
 
 
 def test_live_patch_broadcasts_to_clients_without_reopening_capture_or_gsc(tf_config):
@@ -374,7 +439,7 @@ def test_live_patch_broadcasts_to_clients_without_reopening_capture_or_gsc(tf_co
                                          "thresh": 34, "max_diff_deg": 5, "min_interval_seconds": .2})
             assert updated["stream_id"] == initial["stream_id"]
             assert updated["config_revision"] == 1
-            assert updated["parameters"] == dict(min_freq=500., max_freq=6000., music_src_num=2,
+            assert updated["parameters"] == dict(input_gain_db=0., min_deg=-180., max_deg=180., min_freq=500., max_freq=6000., music_src_num=2,
                                                   thresh=34., max_diff_deg=5., min_interval_seconds=.2)
             for response in (first, second):
                 assert read_event(response, "config")["config_revision"] == 1

@@ -70,11 +70,15 @@ def test_mixed_wav_contains_two_independent_localizable_sources(monkeypatch, tmp
     spectra = stft_mch(waveform, np.hamming(512), 128)[:, :50, first_bin]
     eigenvalues = np.linalg.eigvalsh(spectra @ spectra.conj().T)
     assert eigenvalues[-2] > eigenvalues[-1] * .01
-    results = OnlineMUSIC(two_source_config, src_num=2, threshold=33).process(waveform)
-    assert len(results) == 2
-    for result in results:
-        assert len(result.sources) == 2
-        assert {round(source["azimuth_deg"]) for source in result.sources} == set(directions)
+    # The default HARK-style eigenvalue weighting raises the whole spectrum with the
+    # signal level, so its threshold differs from the unweighted average's.
+    for weight, threshold in (("unnormalized", 50), ("none", 33)):
+        results = OnlineMUSIC(two_source_config, src_num=2, threshold=threshold,
+                              eigenvalue_weight=weight).process(waveform)
+        assert len(results) == 2
+        for result in results:
+            assert len(result.sources) == 2
+            assert {round(source["azimuth_deg"]) for source in result.sources} == set(directions)
 
 
 @pytest.mark.parametrize("directions", [[], [float("nan")], [0, 0], [0, 360]])
@@ -86,3 +90,18 @@ def test_mixed_wav_rejects_invalid_or_duplicate_directions(tf_archive, tmp_path,
 def test_two_sources_require_more_than_two_microphones(tf_archive, tmp_path):
     with pytest.raises(ValueError, match="fewer sources"):
         make_test_wav(tf_archive, tmp_path / "two.wav", directions=[0, 90])
+
+
+def test_tone_probe_keeps_transfer_function_channel_gains(monkeypatch, tmp_path):
+    import importlib
+    gains = np.array([2., 1., .5])
+    config = {"samplingRate": "16000", "nfft": "512", "tf": {
+        3: {"position": [0, 1, 0], "mat": np.tile(gains[:, None], (1, 257)).astype(complex)},
+    }}
+    generator = importlib.import_module("virtual_mic.make_test_wav")
+    monkeypatch.setattr(generator, "read_hark_tf", lambda path: config)
+    output = tmp_path / "gain.wav"
+    make_test_wav("test.zip", output, direction=90, duration=1)
+    samples = read_mch_wave(output)["wav"][:, 1000:-1000].astype(float)
+    rms = np.sqrt(np.mean(samples ** 2, axis=1))
+    np.testing.assert_allclose(rms / rms[1], gains / gains[1], rtol=.02)

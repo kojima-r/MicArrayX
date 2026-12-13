@@ -12,9 +12,12 @@ from micarrayx import nearest_direction_index, save_mch_wave
 
 
 def make_test_wav(tf_filename, output, *, direction=90.0, directions=None, duration=3.0):
-    """Synthesize tones with the selected HARK direction's interchannel phases.
+    """Synthesize tones with the selected HARK direction's interchannel responses.
 
-    This is a controlled phase probe for MUSIC, not a simulated room recording.
+    Each channel's tone uses the transfer function's phase and magnitude, so
+    body shadowing matches MUSIC's default amplitude steering. Magnitudes are
+    divided by their RMS over channels at each tone, keeping the tones balanced.
+    This is a controlled probe for MUSIC, not a simulated room recording.
     Tones lie on FFT bins; independent low-level noise keeps the spectrum finite.
     The output is 16-bit PCM at the transfer function's sampling rate.
     When directions is supplied, mix those directions instead of direction.
@@ -62,16 +65,17 @@ def make_test_wav(tf_filename, output, *, direction=90.0, directions=None, durat
     sample_indices = np.arange(frames)
     for matrix in transfers:
         for frequency_bin, frequency in zip(bins, frequencies):
-            phases = np.angle(matrix[:, frequency_bin])
-            carrier = 2 * np.pi * frequency * times[None, :] + phases[:, None]
+            response = matrix[:, frequency_bin]
+            gains = np.abs(response) / np.sqrt(np.mean(np.abs(response) ** 2))
+            carrier = 2 * np.pi * frequency * times[None, :] + np.angle(response)[:, None]
             if len(transfers) == 1:
-                tone = np.cos(carrier)
+                tone = gains[:, None] * np.cos(carrier)
             else:
                 # Interpolated, source-specific I/Q coefficients prevent two
                 # identical pure tones from collapsing into one coherent source.
                 real = np.interp(sample_indices, controls, rng.normal(size=len(controls)))
                 imag = np.interp(sample_indices, controls, rng.normal(size=len(controls)))
-                tone = real[None, :] * np.cos(carrier) - imag[None, :] * np.sin(carrier)
+                tone = gains[:, None] * (real[None, :] * np.cos(carrier) - imag[None, :] * np.sin(carrier))
             signal += tone / (len(bins) * len(transfers))
     signal += rng.normal(0, .002, size=signal.shape)
     # Fade the edges to keep looping playback free of large discontinuities.

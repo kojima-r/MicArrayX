@@ -15,14 +15,14 @@ async function settings(page, prefix) {
   return (await page.request.get(`${api(prefix)}/api/config`)).json();
 }
 
-test('automatically applies all six parameters and updates results without reconnecting', async ({ page }) => {
+test('automatically applies all nine parameters and updates results without reconnecting', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await connect(page, 'settings-all');
   const before = await page.locator('.capture-clock strong').innerText();
   for (const [key, value] of Object.entries({ 'min-freq': '1000', 'max-freq': '6000',
-    'music-src-num': '2', thresh: '200', max_diff_deg: '7.5', min_interval_seconds: '.25' })) {
+    'input-gain-db': '6', 'music-src-num': '2', thresh: '200', 'min-deg': '-120', 'max-deg': '150', max_diff_deg: '7.5', min_interval_seconds: '.25' })) {
     await input(page, key).fill(value);
   }
   await expect(page.locator('.parameter-status')).toHaveText('反映済み');
@@ -31,8 +31,8 @@ test('automatically applies all six parameters and updates results without recon
   await expect(page.getByText('想定音源数 2', { exact: true })).toBeVisible();
   await expect(page.locator('.app-footer')).toContainText('1000–6000 Hz');
   const config = await settings(page, 'settings-all');
-  expect(config.parameters).toEqual({ min_freq: 1000, max_freq: 6000, music_src_num: 2,
-    thresh: 200, max_diff_deg: 7.5, min_interval_seconds: .25 });
+  expect(config.parameters).toEqual({ input_gain_db: 6, min_freq: 1000, max_freq: 6000, music_src_num: 2,
+    thresh: 200, min_deg: -120, max_deg: 150, max_diff_deg: 7.5, min_interval_seconds: .25 });
   await expect(page.locator('.capture-clock strong')).not.toHaveText(before);
   await expect(page.getByRole('status')).toHaveText('受信中');
   await input(page, 'thresh').fill('20');
@@ -52,6 +52,44 @@ test('rejects invalid edits locally and sends the corrected frequency pair atomi
   await expect(page.locator('.parameter-status')).toHaveText('反映済み');
   expect(requests).toEqual([{ min_freq: 100, max_freq: 200 }]);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('applies input gain to the channel levels and rejects out-of-range gain locally', async ({ page }) => {
+  await connect(page, 'settings-gain');
+  const requests = [];
+  page.on('request', request => { if (request.method() === 'PATCH') requests.push(request.postDataJSON()); });
+  await expect(input(page, 'input-gain-db')).toHaveValue('0');
+  await expect(input(page, 'input-gain-db')).toHaveAttribute('max', '40');
+  await input(page, 'input-gain-db').fill('41');
+  await expect(page.getByRole('alert')).toContainText('入力ゲインは-40〜40 dB');
+  expect(requests).toEqual([]);
+  await input(page, 'input-gain-db').fill('6');
+  await expect(page.locator('.parameter-status')).toHaveText('反映済み');
+  expect(requests).toEqual([{ input_gain_db: 6 }]);
+  expect((await settings(page, 'settings-gain')).parameters.input_gain_db).toBe(6);
+  await expect(page.locator('.level-row').first()).toContainText('-22.0');
+  await input(page, 'input-gain-db').fill('12');
+  await expect(page.locator('.level-row').first()).toContainText('CLIP');
+});
+
+test('limits localization to the azimuth range and shades the excluded directions', async ({ page }) => {
+  await connect(page, 'settings-azimuth');
+  await expect(page.getByTestId('excluded-range')).toHaveCount(0);
+  await input(page, 'max-deg').fill('-200');
+  await expect(page.getByRole('alert')).toContainText('方位は');
+  await input(page, 'max-deg').fill('45');
+  await input(page, 'min-deg').fill('-45');
+  await expect(page.locator('.parameter-status')).toHaveText('反映済み');
+  const config = await settings(page, 'settings-azimuth');
+  expect([config.parameters.min_deg, config.parameters.max_deg]).toEqual([-45, 45]);
+  expect(config.active_direction_ids).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 63, 64, 65, 66, 67, 68, 69, 70, 71]);
+  // The 90-degree source is outside the range, so it is neither computed nor reported.
+  await expect(page.getByTestId('azimuth')).toHaveText('—');
+  await expect(page.getByTestId('excluded-range')).toHaveCount(2);
+  await input(page, 'max-deg').fill('180');
+  await input(page, 'min-deg').fill('-180');
+  await expect(page.getByTestId('azimuth')).toHaveText('90.0°');
+  await expect(page.getByTestId('excluded-range')).toHaveCount(0);
 });
 
 test('serializes rapid edits and keeps newer input while an earlier request finishes', async ({ page }) => {

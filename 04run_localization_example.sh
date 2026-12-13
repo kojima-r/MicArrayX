@@ -1,1 +1,1 @@
-micarrayx-localize ./sample/tamago_rectf.zip ./sample/jinsei.wav --thresh 33
+micarrayx-localize ./sample/tamago_rectf.zip ./sample/jinsei.wav --thresh 50

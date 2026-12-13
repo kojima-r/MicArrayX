@@ -1,21 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 const fields = [
+  { key: 'input_gain_db', title: '入力ゲイン', name: 'input-gain-db', unit: 'dB', step: 0.5 },
   { key: 'min_freq', title: '最低周波数', name: 'min-freq', unit: 'Hz', min: 0 },
   { key: 'max_freq', title: '最高周波数', name: 'max-freq', unit: 'Hz', min: 0 },
   { key: 'music_src_num', title: '想定音源数', name: 'music-src-num', unit: '音源', min: 1, step: 1 },
   { key: 'thresh', title: '検出閾値', name: 'thresh', unit: 'dB' },
+  { key: 'min_deg', title: '探索する最小方位', name: 'min-deg', unit: '°', min: -180, max: 180 },
+  { key: 'max_deg', title: '探索する最大方位', name: 'max-deg', unit: '°', min: -180, max: 180 },
   { key: 'max_diff_deg', title: '追跡の角度差', name: 'max_diff_deg', unit: '°', min: 0, max: 180 },
   { key: 'min_interval_seconds', title: 'IDを保持する無音時間', name: 'min_interval_seconds', unit: '秒', min: 0 },
 ];
 
+// Older servers have no input gain; show only the parameters they report.
+const available = config => fields.filter(({ key }) => key in (config?.parameters ?? {}));
+const gainRange = config => [config?.input_gain?.min_db ?? -40, config?.input_gain?.max_db ?? 40];
+
 function validate(values, config) {
   if (Object.values(values).some(value => !Number.isFinite(value))) return 'すべての項目に数値を入力してください。';
+  const [minGain, maxGain] = gainRange(config);
+  if ('input_gain_db' in values && (values.input_gain_db < minGain || values.input_gain_db > maxGain)) {
+    return `入力ゲインは${minGain}〜${maxGain} dBにしてください。`;
+  }
   if (!(0 <= values.min_freq && values.min_freq < values.max_freq && values.max_freq <= config.sample_rate / 2)) {
     return `周波数は 0 ≤ min-freq < max-freq ≤ ${config.sample_rate / 2} Hz にしてください。`;
   }
   if (!Number.isInteger(values.music_src_num) || values.music_src_num < 1 || values.music_src_num >= config.channels) {
     return `想定音源数は1〜${config.channels - 1}の整数にしてください。`;
+  }
+  if ('min_deg' in values && !(-180 <= values.min_deg && values.min_deg < values.max_deg && values.max_deg <= 180)) {
+    return '方位は −180 ≤ min-deg < max-deg ≤ 180° にしてください。';
   }
   if (values.max_diff_deg < 0 || values.max_diff_deg > 180) return '追跡の角度差は0〜180°にしてください。';
   if (values.min_interval_seconds < 0) return '無音時間は0秒以上にしてください。';
@@ -44,7 +58,7 @@ export default function RuntimeSettings({ config, baseUrl, onApplied }) {
     if (!config?.parameters || (server.current?.config_revision ?? -1) > config.config_revision) return;
     server.current = config;
     setDraft(previous => Object.fromEntries(fields.map(({ key }) => [key,
-      key in dirty.current ? previous[key] : String(config.parameters[key])])));
+      key in dirty.current ? previous[key] : String(config.parameters[key] ?? '')])));
     if (Object.keys(dirty.current).length) schedule();
   }, [config]);
 
@@ -78,7 +92,7 @@ export default function RuntimeSettings({ config, baseUrl, onApplied }) {
       onApplied(updated);
       for (const key of Object.keys(snapshot)) if (dirty.current[key] === snapshot[key]) delete dirty.current[key];
       setDraft(previous => Object.fromEntries(fields.map(({ key }) => [key,
-        key in dirty.current ? previous[key] : String(server.current.parameters[key])])));
+        key in dirty.current ? previous[key] : String(server.current.parameters[key] ?? '')])));
       success = true;
       setPhase(Object.keys(dirty.current).length ? 'editing' : 'applied');
     } catch (error) {
@@ -101,13 +115,14 @@ export default function RuntimeSettings({ config, baseUrl, onApplied }) {
   };
   const labels = { idle: '接続先の設定', editing: '入力中', saving: '反映中…', applied: '反映済み', invalid: '入力を確認', error: '反映エラー' };
 
-  return <section className="card runtime-settings" aria-label="定位・追跡パラメータ">
-    <div className="section-heading"><div><span className="eyebrow">LIVE PARAMETERS</span><h2>定位・追跡の設定</h2></div>
+  return <section className="card runtime-settings" aria-label="入力ゲイン・定位・追跡パラメータ">
+    <div className="section-heading"><div><span className="eyebrow">LIVE PARAMETERS</span><h2>入力ゲイン・定位・追跡の設定</h2></div>
       <span className={`parameter-status parameter-${phase}`} aria-live="polite">{labels[phase]}</span></div>
     <fieldset disabled={!supported} className="parameter-fields"><legend className="visually-hidden">処理パラメータ</legend>
-      {fields.map(field => <label key={field.key} htmlFor={`parameter-${field.key}`}><span>{field.title}<small>{field.name}</small></span>
+      {(supported ? available(config) : fields).map(field => <label key={field.key} htmlFor={`parameter-${field.key}`}><span>{field.title}<small>{field.name}</small></span>
         <div className="parameter-input"><input id={`parameter-${field.key}`} aria-label={field.name} type="number"
-          min={field.min} max={field.max ?? (config && field.key === 'music_src_num' ? config.channels - 1
+          min={field.key === 'input_gain_db' ? gainRange(config)[0] : field.min}
+          max={field.key === 'input_gain_db' ? gainRange(config)[1] : field.max ?? (config && field.key === 'music_src_num' ? config.channels - 1
             : config && ['min_freq', 'max_freq'].includes(field.key) ? config.sample_rate / 2 : undefined)}
           step={field.step ?? 'any'} value={draft[field.key]} onChange={event => change(field.key, event.target.value)} />
           <span>{field.unit}</span></div></label>)}

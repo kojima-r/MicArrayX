@@ -144,8 +144,13 @@ def A_characteristic(freq):
     return f1(freq)
 
 
+STEERING_TYPES = ("amplitude", "phase")
+EIGENVALUE_WEIGHT_TYPES = ("none", "normalized", "unnormalized")
+
+
 def compute_music_spec(
-    spec, src_num, tf_config, df, min_freq_bin=0, win_size=50, step=50, weight_type="uniform"
+    spec, src_num, tf_config, df, min_freq_bin=0, win_size=50, step=50, weight_type="uniform",
+    steering="amplitude", eigenvalue_weight="unnormalized",
 ):
     """ 空間パワー（MUSIC spectrum）の計算
 
@@ -158,6 +163,16 @@ def compute_music_spec(
         win_size (int):   窓幅
         step (int):  シフト幅
         weight_type (str): 周波数ビンの重みのタイプ("uniform": 一様, "A":A特性)
+        steering (str): ステアリングベクトルの作り方
+            ("amplitude": 伝達関数の振幅と位相をそのまま使う（既定）,
+             "phase": 各マイクの振幅を1に正規化し位相だけを使う（従来の動作）)
+            "amplitude" は筐体による遮蔽などチャンネル間の振幅差も方向の手掛かりにする。
+        eigenvalue_weight (str): 固有値による周波数ビンの重みづけ。λ1は正規化前の
+            空間相関行列の最大固有値（入力振幅は±1を満振幅とする値）
+            ("unnormalized": HARK LocalizeMUSICの式(16)と同じく W_ω·sqrt(λ1) で重みづけ（既定）。
+                 一様重みでは W_ω=1 で、値は入力レベルに比例して変わる,
+             "normalized": 周波数重みに sqrt(λ1)/mean(sqrt(λ1)) を掛ける。入力レベルに依存しない,
+             "none": 固有値で重みづけしない（従来の動作。一様重みは1/ビン数）)
 
     Returns:
         ndarray: STFTの結果：スペクトログラム(#block x frequency_bin x k)
@@ -170,16 +185,23 @@ def compute_music_spec(
         raise ValueError("the frequency range must include at least one bin")
     if weight_type not in ("uniform", "A"):
         raise ValueError("unknown weight_type")
+    if steering not in STEERING_TYPES:
+        raise ValueError("steering must be amplitude or phase")
+    if eigenvalue_weight not in EIGENVALUE_WEIGHT_TYPES:
+        raise ValueError("eigenvalue_weight must be none, normalized or unnormalized")
     corr = estimate_spatial_correlation(spec, win_size, step)
     power = np.zeros(
         (corr.shape[0], corr.shape[1], len(tf_config["tf"])), dtype=complex
     )
+    # Square root of the largest eigenvalue of each unnormalized correlation matrix.
+    sqrt_lambda = np.zeros(corr.shape[:2])
     for frame, freq in np.ndindex((corr.shape[0], corr.shape[1])):
         # normalize correlation
         rxx = corr[frame, freq]
         if not np.any(rxx):
             continue  # Silence carries no direction information.
-        r = rxx / np.max(np.absolute(rxx)+1.0e-20)
+        scale = np.max(np.absolute(rxx)+1.0e-20)
+        r = rxx / scale
         # eigen value decomposition
         e_val, e_vec = np.linalg.eigh(r)
         # sort
@@ -187,21 +209,30 @@ def compute_music_spec(
         e_val = e_val[eigen_id]
         e_vec = e_vec[:, eigen_id]
         e = e_vec[:, src_num:]
+        sqrt_lambda[frame, freq] = np.sqrt(max(e_val[0], 0.0) * scale)
         # frequency weight
         if weight_type=="A":
             weight = A_characteristic((min_freq_bin + freq) * df)
+        elif eigenvalue_weight == "unnormalized":
+            weight = 1.0  # HARK: W_omega = 1 for uniform weighting, no 1/N.
         else: # uniform
             weight = 1.0/corr.shape[1]
         # directions
         # The direction axis follows dictionary order, not HARK's potentially sparse IDs.
         for k, v in enumerate(tf_config["tf"].values()):
             a_vec = v["mat"][:, min_freq_bin + freq]
-            a_vec = np.divide(a_vec, np.abs(a_vec), out=np.zeros_like(a_vec, dtype=complex),
-                              where=np.abs(a_vec) > 0)
+            if steering == "phase":
+                a_vec = np.divide(a_vec, np.abs(a_vec), out=np.zeros_like(a_vec, dtype=complex),
+                                  where=np.abs(a_vec) > 0)
             s = np.dot(a_vec.conj(), e)
             power[frame, freq, k] = (
                 weight * np.vdot(a_vec, a_vec).real / max(np.vdot(s, s).real, 1e-12)
             )
+    if eigenvalue_weight == "unnormalized":
+        power *= sqrt_lambda[:, :, None]
+    elif eigenvalue_weight == "normalized":
+        mean = sqrt_lambda.mean(axis=1, keepdims=True)
+        power *= np.divide(sqrt_lambda, mean, out=np.zeros_like(sqrt_lambda), where=mean > 0)[:, :, None]
     return power
 
 
@@ -266,6 +297,9 @@ def compute_music_power(
     music_win_size,
     music_step,
     weight_type="uniform",
+    steering="amplitude",
+    window="conj",
+    eigenvalue_weight="unnormalized",
 ):
     """ wavファイルからの空間パワー（MUSIC spectrum）の計算
 
@@ -281,6 +315,9 @@ def compute_music_power(
         music_win_size (int):   窓幅
         music_step (int):  シフト幅
         weight_type (str): 周波数ビンの重みのタイプ("uniform": 一様, "A":A特性)
+        steering (str): "amplitude"（既定）または "phase"。compute_music_spec を参照
+        eigenvalue_weight (str): "unnormalized"（既定）, "normalized", "none"。compute_music_spec を参照
+        window (str): STFTの窓関数。"conj"（HARKの複素窓、既定）, "hamming", "hanning", "rectangle"
 
     Returns:
         ndarray: STFTの結果：スペクトログラム(#block x frequency_bin x k)
@@ -321,7 +358,8 @@ def compute_music_power(
     print("# max freq. bin index:", max_freq_bin)
 
     # apply STFT
-    win = hamming(fftLen)  # ハミング窓
+    win = micarrayx.make_window(window, fftLen)
+    setting["window"] = window
     spec = micarrayx.stft_mch(wav, win, stft_step)
     spec_m = spec[:, :, min_freq_bin:max_freq_bin]
     # apply MUSIC method
@@ -339,7 +377,11 @@ def compute_music_power(
         win_size=music_win_size,
         step=music_step,
         weight_type=weight_type,
+        steering=steering,
+        eigenvalue_weight=eigenvalue_weight,
     )
+    setting["steering"] = steering
+    setting["eigenvalue_weight"] = eigenvalue_weight
     p = np.sum(np.real(power), axis=1)
     m_power = 10 * np.log10(p + 1.0)
     m_full_power = 10 * np.log10(np.real(power) + 1.0)
@@ -385,14 +427,14 @@ def main():
         "--min_freq",
         metavar="F",
         type=float,
-        default=300,
+        default=500,
         help="minimum frequency of MUSIC spectrogram (Hz)",
     )
     parser.add_argument(
         "--max_freq",
         metavar="F",
         type=float,
-        default=8000,
+        default=2800,
         help="maximum frequency of MUSIC spectrogram (Hz)",
     )
     parser.add_argument(
@@ -414,6 +456,28 @@ def main():
         choices=["uniform","A"],
         default="uniform",
         help="weight of bins of frequencies",
+    )
+    parser.add_argument(
+        "--music_steering",
+        choices=STEERING_TYPES,
+        default="amplitude",
+        help="steering vectors: amplitude uses the transfer function as measured (default); "
+             "phase normalizes each microphone to unit magnitude (previous behavior)",
+    )
+    parser.add_argument(
+        "--music_eigenvalue_weight",
+        choices=EIGENVALUE_WEIGHT_TYPES,
+        default="unnormalized",
+        help="eigenvalue weighting of frequency bins: unnormalized multiplies each bin by the square root "
+             "of its largest eigenvalue as in HARK LocalizeMUSIC (default; level dependent); normalized "
+             "divides those weights by their mean; none restores the previous unweighted average",
+    )
+    parser.add_argument(
+        "--stft_window",
+        choices=micarrayx.WINDOW_TYPES,
+        default="conj",
+        help="STFT window: conj is HARK's default complex (CONJ) window (default); "
+             "hamming restores the previous behavior",
     )
     parser.add_argument(
         "--music_src_num",
@@ -489,6 +553,9 @@ def main():
         args.music_win_size,
         args.music_step,
         weight_type=args.music_weight_type,
+        steering=args.music_steering,
+        window=args.stft_window,
+        eigenvalue_weight=args.music_eigenvalue_weight,
     )
 
     # save setting

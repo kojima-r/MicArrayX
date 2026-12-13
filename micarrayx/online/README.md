@@ -9,7 +9,7 @@ from micarrayx.online import OnlineMUSIC, SourceTracker
 from micarrayx.online.enhancement import DirectionalGSCBank
 
 tf = read_hark_tf("sample/tamago_rectf.zip")
-music = OnlineMUSIC(tf, src_num=2, threshold=33)
+music = OnlineMUSIC(tf, src_num=2, threshold=50)
 tracker = SourceTracker(max_diff=10, min_interval=1.0)
 gsc = DirectionalGSCBank(tf, max_sources=2,
                          sample_rate=music.sample_rate, fft_len=music.fft_len,
@@ -99,7 +99,21 @@ Reactでも音源IDを表示し、ID保持中は方向変更・未検出をま�
 
 ## 動作中の設定変更
 
-`PATCH /api/config`で`min_freq`、`max_freq`、`music_src_num`、`thresh`、
+MUSICのステアリングベクトルは既定で伝達関数の振幅と位相をそのまま使います（`--music-steering amplitude`）。
+従来の位相のみ（各マイクの振幅を1に正規化）に戻すには `--music-steering phase` を指定します。
+設定値は `/api/config` の `steering` で確認できます。
+
+MUSICのSTFT窓は既定でHARK MultiFFTの既定と同じCONJ窓（複素窓。値は実数）です（`--stft-window conj`）。
+従来のハミング窓に戻すには `--stft-window hamming` を指定します。`/api/config` の `window` で確認できます。
+GSC（音声強調）のSTFTは従来どおりハミング窓です。
+
+周波数方向の統合は既定でHARK LocalizeMUSICの式(16)と同じく、各周波数ビンを
+正規化前の相関行列の最大固有値の平方根 √λ₁ で重みづけします（`--music-eigenvalue-weight unnormalized`）。
+このパワーは入力レベルに比例して変わるため、適切な `--thresh` も入力レベルや入力ゲインによって変わります。
+`normalized` は重みをビン平均で割り（レベルに依存しない）、`none` は従来の重みなしの平均です。
+`/api/config` の `eigenvalue_weight` で確認できます。
+
+`PATCH /api/config`で`input_gain_db`（−40〜40 dB）、`min_deg`・`max_deg`（定位に使う伝達関数の方位範囲、既定 −180〜180）、`min_freq`、`max_freq`、`music_src_num`、`thresh`、
 `max_diff_deg`、`min_interval_seconds`を部分更新できます。Reactの設定欄もこのAPIを使います。
 検証が完了したパッチだけを入力ブロック間で反映し、次の完全なSTFTフレームで結果を更新します。
 設定の世代は`config_revision`で識別し、SSEの`config`イベントで全接続へ通知します。

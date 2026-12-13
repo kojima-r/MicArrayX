@@ -231,7 +231,8 @@ class PyAudioCapture:
                 if self._finished:
                     return
                 if not self._stream.is_active():
-                    raise RuntimeError("Audio capture stopped unexpectedly")
+                    # The callback may abort the stream right after the check above.
+                    raise self._error or RuntimeError("Audio capture stopped unexpectedly")
                 continue
             yield pcm_to_float(data, self.channels, self.sample_width)
 

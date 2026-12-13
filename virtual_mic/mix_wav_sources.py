@@ -93,11 +93,12 @@ def direction_weights(segments, direction_id, frames, transition_samples):
 
 def mix_wav_sources(tf_filename, output, sources, *, directions=(0., 90.), duration=8.,
                     source_channels=None, motion_ranges=None, transition_seconds=.08):
-    """Mix actual recordings using each direction's phase-only FIR response.
+    """Mix actual recordings using each direction's transfer-function FIR response.
 
-    MUSIC and GSC use unit-magnitude steering vectors. Matching those phases
-    here keeps this controlled demo compatible with their defaults. This is
-    not a room/attenuation simulation. Input rates are converted to the TF rate;
+    The response keeps the measured phase and interchannel magnitude (e.g. body
+    shadowing), matching MUSIC's default amplitude steering. Each direction is
+    divided by its RMS magnitude so the sources stay balanced. This is not a
+    room simulation. Input rates are converted to the TF rate;
     each recording repeats independently and is balanced by RMS before mixing.
     """
     sources, directions = list(sources), list(directions)
@@ -146,11 +147,13 @@ def mix_wav_sources(tf_filename, output, sources, *, directions=(0., 90.), durat
             matrix = np.asarray(config["tf"][selected_id]["mat"])
             if matrix.shape != first.shape or not np.isfinite(matrix).all():
                 raise ValueError("Transfer functions must have matching finite channel/frequency data")
-            phase = np.divide(matrix, np.abs(matrix), out=np.zeros_like(matrix, dtype=complex),
-                              where=np.abs(matrix) > 0)
+            rms = np.sqrt(np.mean(np.abs(matrix) ** 2))
+            if rms <= 0:
+                raise ValueError("Transfer functions must not be all zero")
+            response_spectrum = matrix / rms
             # Convolve the continuous recording, then crossfade responses. This
             # preserves speech and FIR tails across a moving-source boundary.
-            impulse = np.roll(np.fft.irfft(phase, n=fft_len, axis=1), fft_len // 2, axis=1)
+            impulse = np.roll(np.fft.irfft(response_spectrum, n=fft_len, axis=1), fft_len // 2, axis=1)
             weights = 1 if segments is None else direction_weights(
                 segments, selected_id, frames, round(rate * transition_seconds))
             for microphone, response in enumerate(impulse):
@@ -173,7 +176,7 @@ def mix_wav_sources(tf_filename, output, sources, *, directions=(0., 90.), durat
     save_mch_wave(mixed * 32767, destination, sample_width=2, framerate=rate)
     metadata = {"wav": str(destination), "channels": mixed.shape[0], "sample_rate": rate,
                 "sample_width": 2, "frames": frames, "source_count": len(sources),
-                "spatialization": "phase_only_fir", "sources": metadata_sources}
+                "spatialization": "transfer_function_fir", "sources": metadata_sources}
     if motion_ranges is not None:
         metadata["motion"] = {"profile": "cosine_round_trip", "period_seconds": float(duration),
                               "transition_seconds": float(transition_seconds),

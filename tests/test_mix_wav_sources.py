@@ -90,7 +90,23 @@ def test_default_speech_assets_have_different_content_and_localize_together(mix_
     results = OnlineMUSIC(mix_config, src_num=2, threshold=33).process(recording["wav"] / 32768)
     assert results
     assert all({source["direction_id"] for source in result.sources} == {3, 9} for result in results)
-    assert metadata["spatialization"] == "phase_only_fir"
+    assert metadata["spatialization"] == "transfer_function_fir"
+
+
+def test_mixture_keeps_transfer_function_channel_gains(monkeypatch, tmp_path):
+    gains = np.array([2., 1., .5, .25])
+    config = {"samplingRate": "16000", "nfft": "512", "tf": {
+        3: {"position": [1, 0, 0], "mat": np.tile(gains[:, None], (1, 257)).astype(complex)},
+        9: {"position": [0, 1, 0], "mat": np.ones((4, 257), complex)},
+    }}
+    monkeypatch.setattr(importlib.import_module("virtual_mic.mix_wav_sources"), "read_hark_tf", lambda _: config)
+    source = tmp_path / "noise.wav"
+    write_source(source, .2 * np.random.default_rng(5).standard_normal(16000))
+    output = tmp_path / "gain.wav"
+    mix_wav_sources("test.zip", output, [source], directions=[0], duration=1)
+    samples = read_mch_wave(output)["wav"][:, 1000:-1000].astype(float)
+    rms = np.sqrt(np.mean(samples ** 2, axis=1))
+    np.testing.assert_allclose(rms / rms[1], gains / gains[1], rtol=.01)
 
 
 @pytest.mark.parametrize("kwargs", [

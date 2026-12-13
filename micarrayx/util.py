@@ -9,6 +9,53 @@ import numpy.random as npr
 import math
 
 
+WINDOW_TYPES = ("conj", "hamming", "hanning", "rectangle")
+# HARK's constant for the CONJ window: arccos(1 - sqrt(2)) = 1.99787..., so
+# the window equals 1/sqrt(2) at a quarter of its length.
+HARK_CONJ_CONSTANT = 1.9979
+
+
+def make_window(window_type, length):
+    """Return an analysis window with HARK MultiFFT's definitions.
+
+    window_type is "conj" (HARK's default 複素窓; real-valued despite its name),
+    "hamming", "hanning" or "rectangle". CONJ follows the HARK document:
+    w(k) = X(4k)                   for 0    <= k < L/4
+           sqrt(1 - X(2L - 4k)^2)  for L/4  <= k < L/2
+           sqrt(1 - X(4k - 2L)^2)  for L/2  <= k < 3L/4
+           X(4L - 4k)              for 3L/4 <= k < L
+    with X(m) = 0.5 - 0.5 cos(m C / L) and C = 1.9979. Its quarters are power
+    complementary: w(k)^2 + w(L/2 - k)^2 = 1. Hamming/Hanning use L - 1 in the
+    denominator like HARK and numpy.
+    """
+    name = str(window_type).lower()
+    if name not in WINDOW_TYPES:
+        raise ValueError(f"window must be one of {', '.join(WINDOW_TYPES)}")
+    if isinstance(length, bool) or not isinstance(length, (int, np.integer)) or length <= 0:
+        raise ValueError("window length must be a positive integer")
+    length = int(length)
+    if name == "hamming":
+        return np.hamming(length)
+    if name == "hanning":
+        return np.hanning(length)
+    if name == "rectangle":
+        return np.ones(length)
+    if length % 4:
+        raise ValueError("The CONJ window length must be a multiple of 4")
+    k = np.arange(length, dtype=float)
+
+    def rise(m):
+        return 0.5 - 0.5 * np.cos(m / length * HARK_CONJ_CONSTANT)
+
+    quarter = length // 4
+    window = np.empty(length)
+    window[:quarter] = rise(4 * k[:quarter])
+    window[quarter:2 * quarter] = np.sqrt(1 - rise(2 * length - 4 * k[quarter:2 * quarter]) ** 2)
+    window[2 * quarter:3 * quarter] = np.sqrt(1 - rise(4 * k[2 * quarter:3 * quarter] - 2 * length) ** 2)
+    window[3 * quarter:] = rise(4 * length - 4 * k[3 * quarter:])
+    return window
+
+
 def _window_and_step(win, step):
     win = np.asarray(win, dtype=float)
     if win.ndim != 1 or not len(win):

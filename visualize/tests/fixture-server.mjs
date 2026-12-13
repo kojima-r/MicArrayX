@@ -10,13 +10,19 @@ const config = { protocol_version: 3, stream_id, channels: 8, sample_rate: 16000
   gsc: { enabled: true, mode: 'ds', encoding: 'pcm_s16le', channels: 1 },
   transcription: { available: true, reason: null, model: 'gpt-live-transcribe', sample_rate: 24000 },
   source_history: { enabled: true, max_sources: 20 },
+  input_gain: { min_db: -40, max_db: 40, mode: 'software', clipping: 'full_scale' },
   tracker: { max_diff_deg: 10, min_interval_seconds: 1 } };
 const sessions = new Map();
+// Inclusive azimuth search range; -180 and 180 name the same direction.
+const inRange = (azimuth, p) => [-360, 0, 360].some(shift => {
+  const angle = ((azimuth + 180) % 360 + 360) % 360 - 180 + shift;
+  return angle >= p.min_deg && angle <= p.max_deg;
+});
 function session(prefix) {
   if (!sessions.has(prefix)) sessions.set(prefix, { revision: 0, clients: new Set(), transcriptionRevision: 0, transcriptions: [],
-    historyRevision: 0, sourceHistory: [], parameters: {
+    historyRevision: 0, sourceHistory: [], parameters: { input_gain_db: 0,
     min_freq: 300, max_freq: 8000, music_src_num: ['/two', '/switch'].includes(prefix) || prefix.startsWith('/transcribe') || prefix.startsWith('/completed') ? 2 : 1,
-    thresh: 33, max_diff_deg: 10, min_interval_seconds: 1,
+    thresh: 33, min_deg: -180, max_deg: 180, max_diff_deg: 10, min_interval_seconds: 1,
   } });
   return sessions.get(prefix);
 }
@@ -27,6 +33,7 @@ function configuration(state, prefix = '') {
       reason: prefix === '/transcribe-no-key' ? 'サーバーの OPENAI_API_KEY を設定して再起動してください。' : null },
     threshold_db: p.thresh, min_freq: Math.ceil(p.min_freq / 31.25) * 31.25,
     max_freq_exclusive: Math.floor(p.max_freq / 31.25) * 31.25,
+    active_direction_ids: directions.filter(direction => inRange(direction.azimuth_deg, p)).map(direction => direction.id),
     tracker: { max_diff_deg: p.max_diff_deg, min_interval_seconds: p.min_interval_seconds } };
 }
 const transcriptionSnapshot = state => ({ stream_id, revision: state.transcriptionRevision,
@@ -84,6 +91,8 @@ const server = http.createServer(async (request, response) => {
             || Object.values(next).some(value => typeof value !== 'number' || !Number.isFinite(value))
             || !(0 <= next.min_freq && next.min_freq < next.max_freq && next.max_freq <= 8000)
             || !Number.isInteger(next.music_src_num) || next.music_src_num < 1 || next.music_src_num > 7
+            || next.input_gain_db < -40 || next.input_gain_db > 40
+            || !(-180 <= next.min_deg && next.min_deg < next.max_deg && next.max_deg <= 180)
             || next.max_diff_deg < 0 || next.max_diff_deg > 180 || next.min_interval_seconds < 0) throw Error('Invalid parameter');
         state.parameters = next; state.revision++;
         if (!prefix.includes('resync')) for (const send of state.clients) send('config', configuration(state, prefix));
@@ -161,12 +170,15 @@ const server = http.createServer(async (request, response) => {
       source_history_revision: state.historyRevision,
       published_at: Date.now() / 1000, processing_ms: 16.2,
       enhanced_sources: targets,
-      levels: directions.slice(0, 8).map((_, channel) => ({ channel, rms_dbfs: -28 + channel, peak_dbfs: -12, clipping: false })),
+      levels: directions.slice(0, 8).map((_, channel) => ({ channel,
+        rms_dbfs: Math.min(0, -28 + channel + state.parameters.input_gain_db),
+        peak_dbfs: Math.min(0, -12 + state.parameters.input_gain_db), clipping: state.parameters.input_gain_db >= 12 })),
       result: { sample_start: (sequence - 1) * 1920, sample_end: (sequence - 1) * 1920 + 6784,
         sample_rate: 16000, time_start: (sequence - 1) * .12, time_end: (sequence - 1) * .12 + .424,
         direction_ids: directions.map((direction) => direction.id),
-        power_db: directions.map((direction) => 10 + 52 * Math.exp(-Math.pow((direction.azimuth_deg - 90) / 18, 2)) + (sourceCount === 2 ? 48 * Math.exp(-Math.pow(direction.azimuth_deg / 18, 2)) : 0)),
-        sources: missing ? [] : sources.filter(source => source.power_db > state.parameters.thresh),
+        power_db: directions.map((direction) => !inRange(direction.azimuth_deg, state.parameters) ? null : 10 + 52 * Math.exp(-Math.pow((direction.azimuth_deg - 90) / 18, 2)) + (sourceCount === 2 ? 48 * Math.exp(-Math.pow(direction.azimuth_deg / 18, 2)) : 0)),
+        sources: missing ? [] : sources.filter(source => source.power_db > state.parameters.thresh
+          && inRange(source.azimuth_deg, state.parameters)),
         tracks: targets, expired_source_ids: [] } });
     targets.forEach((target) => {
       const count = sequence === 1 ? 6400 : 1920;

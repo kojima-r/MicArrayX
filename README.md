@@ -75,6 +75,30 @@ python -m pytest -q tests/test_commands.py
   positions with zero overlap weight cannot be reconstructed.
 - MUSIC direction columns follow `tf_config["tf"]` insertion order, including
   transfer functions with nonconsecutive IDs.
+- MUSIC steering vectors use the measured transfer function, including its
+  amplitude differences between microphones (`steering="amplitude"`, the default).
+  This uses body shadowing as a direction cue and gives sharper peaks on real
+  TAMAGO recordings. `steering="phase"` (`--music_steering phase` offline,
+  `--music-steering phase` online) restores the previous unit-magnitude vectors.
+- MUSIC analysis uses HARK MultiFFT's default CONJ window ("complex window",
+  real-valued; `micarrayx.make_window("conj", 512)`). `--stft_window hamming`
+  offline or `--stft-window hamming` online restores the previous Hamming window.
+  Simulation, Wiener and GSC processing still use the Hamming window.
+- The broadband MUSIC spectrum weights each frequency bin by the square root of
+  the largest eigenvalue of its unnormalized correlation matrix, as HARK
+  LocalizeMUSIC's eq. (16) with `ENABLE_EIGENVALUE_WEIGHT=true`
+  (`eigenvalue_weight="unnormalized"`, the default; uniform weighting then uses
+  W=1 per bin, and samples are scaled to ±1 full scale). This power, and therefore
+  the useful `--thresh`, rises with the input level: about +20 dB for a 10x
+  louder input. `normalized` divides the weights by their mean (level
+  independent); `none` restores the previous unweighted average
+  (`--music_eigenvalue_weight` offline, `--music-eigenvalue-weight` online).
+- MUSIC searches 500-2800 Hz by default, as HARK LocalizeMUSIC does
+  (`--min_freq`/`--max_freq` offline, `--min-freq`/`--max-freq` online).
+- Online localization can be limited to an azimuth range (`--min-deg`/`--max-deg`,
+  `OnlineMUSIC(min_deg=..., max_deg=...)`, or the dashboard). Only transfer functions
+  in that inclusive range are used; other directions report `null` power, and a
+  partial range does not wrap peaks around ±180°.
 - `estimate_correlation` returns sample cross-covariance in signal units. This
   corrects the previous unit-variance normalization that changed Wiener gains.
   `wiener_filter_freq` averages covariance blocks into one stationary filter.
@@ -179,7 +203,7 @@ The remaining options are related to output files.
 To detect and localize sound sources, run the following command:
 
 ```sh
-micarrayx-localize ./sample/tamago_rectf.zip ./sample/jinsei_recons.wav --thresh 33
+micarrayx-localize ./sample/tamago_rectf.zip ./sample/jinsei_recons.wav --thresh 50
 ```
 
 `micarrayx-localize` perform the MUSIC method and thresholding with `--thresh` option.
