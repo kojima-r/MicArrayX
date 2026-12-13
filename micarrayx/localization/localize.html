@@ -46,14 +46,14 @@ el.replaceWith(d);
 <h2 class="section-title" id="header-functions">Functions</h2>
 <dl>
 <dt id="micarrayx.localization.localize.detect_all_peaks"><code class="name flex">
-<span>def <span class="ident">detect_all_peaks</span></span>(<span>vec)</span>
+<span>def <span class="ident">detect_all_peaks</span></span>(<span>vec, circular=True)</span>
 </code></dt>
 <dd>
 <details class="source">
 <summary>
 <span>Expand source code</span>
 </summary>
-<pre><code class="python">def detect_all_peaks(vec):
+<pre><code class="python">def detect_all_peaks(vec, circular=True):
     &#34;&#34;&#34; 入力ベクトルのピークを検出する
 
     
@@ -67,7 +67,7 @@ el.replaceWith(d);
         List: ピーク点 のリスト
 
     &#34;&#34;&#34;
-    islands = detect_island(vec)
+    islands = detect_island(vec, circular)
     peaks = []
     for el in islands:
         max_i = None
@@ -97,14 +97,14 @@ el.replaceWith(d);
 </dl></div>
 </dd>
 <dt id="micarrayx.localization.localize.detect_island"><code class="name flex">
-<span>def <span class="ident">detect_island</span></span>(<span>vec)</span>
+<span>def <span class="ident">detect_island</span></span>(<span>vec, circular=True)</span>
 </code></dt>
 <dd>
 <details class="source">
 <summary>
 <span>Expand source code</span>
 </summary>
-<pre><code class="python">def detect_island(vec):
+<pre><code class="python">def detect_island(vec, circular=True):
     &#34;&#34;&#34; 入力ベクトルの0以上の部分でまとまり（island）を検出する
 
     
@@ -129,7 +129,8 @@ el.replaceWith(d);
                 out.append(o)
                 o = []
     if len(o) &gt; 0:
-        if vec[0] &gt; 0:
+        # A full circle joins its last island to the first; a partial range does not.
+        if circular and vec[0] &gt; 0:
             if len(out) &gt; 0:
                 out[0] = o + out[0]
             else:
@@ -154,14 +155,14 @@ el.replaceWith(d);
 </dl></div>
 </dd>
 <dt id="micarrayx.localization.localize.detect_peak"><code class="name flex">
-<span>def <span class="ident">detect_peak</span></span>(<span>vec)</span>
+<span>def <span class="ident">detect_peak</span></span>(<span>vec, circular=True)</span>
 </code></dt>
 <dd>
 <details class="source">
 <summary>
 <span>Expand source code</span>
 </summary>
-<pre><code class="python">def detect_peak(vec):
+<pre><code class="python">def detect_peak(vec, circular=True):
     &#34;&#34;&#34; 入力ベクトルのピークを検出する(同じ点が複数ある場合に中央をとる)
 
     
@@ -176,7 +177,7 @@ el.replaceWith(d);
 
     &#34;&#34;&#34;
     peaks = []
-    all_peaks = detect_all_peaks(vec)
+    all_peaks = detect_all_peaks(vec, circular)
     for el in all_peaks: #同じ点が複数場合
         c = len(el[0]) // 2
         peaks.append(el[0][c])
@@ -245,14 +246,14 @@ el.replaceWith(d);
         &#34;--min_freq&#34;,
         metavar=&#34;F&#34;,
         type=float,
-        default=300,
+        default=500,
         help=&#34;minimum frequency of MUSIC spectrogram (Hz)&#34;,
     )
     parser.add_argument(
         &#34;--max_freq&#34;,
         metavar=&#34;F&#34;,
         type=float,
-        default=8000,
+        default=2800,
         help=&#34;maximum frequency of MUSIC spectrogram (Hz)&#34;,
     )
     parser.add_argument(
@@ -354,6 +355,28 @@ el.replaceWith(d);
         default=None,
         help=&#34;[output] localization file(.json)&#34;,
     )
+    parser.add_argument(
+        &#34;--music_steering&#34;,
+        choices=music.STEERING_TYPES,
+        default=&#34;amplitude&#34;,
+        help=&#34;steering vectors: amplitude uses the transfer function as measured (default); &#34;
+             &#34;phase normalizes each microphone to unit magnitude (previous behavior)&#34;,
+    )
+    parser.add_argument(
+        &#34;--music_eigenvalue_weight&#34;,
+        choices=music.EIGENVALUE_WEIGHT_TYPES,
+        default=&#34;unnormalized&#34;,
+        help=&#34;eigenvalue weighting of frequency bins: unnormalized multiplies each bin by the square root &#34;
+             &#34;of its largest eigenvalue as in HARK LocalizeMUSIC (default; level dependent); normalized &#34;
+             &#34;divides those weights by their mean; none restores the previous unweighted average&#34;,
+    )
+    parser.add_argument(
+        &#34;--stft_window&#34;,
+        choices=micarrayx.WINDOW_TYPES,
+        default=&#34;conj&#34;,
+        help=&#34;STFT window: conj is HARK&#39;s default complex (CONJ) window (default); &#34;
+             &#34;hamming restores the previous behavior&#34;,
+    )
 
     args = parser.parse_args()
     if not args:
@@ -378,6 +401,9 @@ el.replaceWith(d);
         args.music_src_num,
         args.music_win_size,
         args.music_step,
+        steering=args.music_steering,
+        window=args.stft_window,
+        eigenvalue_weight=args.music_eigenvalue_weight,
     )
 
     # save setting

@@ -323,7 +323,8 @@ Returns the WAV frame count, excluding this trailing silence.</p></div>
                 if self._finished:
                     return
                 if not self._stream.is_active():
-                    raise RuntimeError(&#34;Audio capture stopped unexpectedly&#34;)
+                    # The callback may abort the stream right after the check above.
+                    raise self._error or RuntimeError(&#34;Audio capture stopped unexpectedly&#34;)
                 continue
             yield pcm_to_float(data, self.channels, self.sample_width)
 

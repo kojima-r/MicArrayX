@@ -40,7 +40,7 @@ el.replaceWith(d);
 <p>GET /api/events streams config, status, frame, enhanced mono audio and transcription events. Each frame contains
 TrackerResult.to_dict(include_spectrum=True), channel levels, and timing.
 GET /api/config and /api/status provide JSON snapshots; /health reports health.
-PATCH /api/config atomically changes localization/tracking parameters.
+PATCH /api/config atomically changes input gain and localization/tracking parameters.
 GET/PATCH /api/transcription snapshots/controls per-source opt-in transcription.
 GET /api/source-history and source_history SSE events expose completed source statistics.
 Only one capture/processing worker runs, independently of browser connections.</p>
@@ -52,6 +52,22 @@ Only one capture/processing worker runs, independently of browser connections.</
 <section>
 <h2 class="section-title" id="header-functions">Functions</h2>
 <dl>
+<dt id="micarrayx.online.server.apply_input_gain"><code class="name flex">
+<span>def <span class="ident">apply_input_gain</span></span>(<span>block, gain_db)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def apply_input_gain(block, gain_db):
+    &#34;&#34;&#34;Scale normalized PCM and saturate at full scale like an ADC.&#34;&#34;&#34;
+    if gain_db == 0:
+        return block
+    return np.clip(block * 10 ** (gain_db / 20), -1., 1.)</code></pre>
+</details>
+<div class="desc"><p>Scale normalized PCM and saturate at full scale like an ADC.</p></div>
+</dd>
 <dt id="micarrayx.online.server.channel_levels"><code class="name flex">
 <span>def <span class="ident">channel_levels</span></span>(<span>block, *, sample_width=2)</span>
 </code></dt>
@@ -89,17 +105,38 @@ Only one capture/processing worker runs, independently of browser connections.</
     parser.add_argument(&#34;--sample-rate&#34;, type=int)
     parser.add_argument(&#34;--sample-width&#34;, type=int, choices=(1, 2, 3, 4), default=2)
     parser.add_argument(&#34;--chunk-size&#34;, type=int, default=1024)
+    parser.add_argument(&#34;--input-gain-db&#34;, type=float, default=0.,
+                        help=&#34;Software input gain in dB, -40 to 40; adjustable at runtime (default: 0)&#34;)
     parser.add_argument(&#34;--queue-size&#34;, type=int, default=64)
     parser.add_argument(&#34;--client-queue-size&#34;, type=int, default=32)
     parser.add_argument(&#34;--stft-win-size&#34;, type=int)
     parser.add_argument(&#34;--stft-step&#34;, type=int, default=128)
-    parser.add_argument(&#34;--min-freq&#34;, type=float, default=300)
-    parser.add_argument(&#34;--max-freq&#34;, type=float, default=8000)
+    parser.add_argument(&#34;--stft-window&#34;, choices=(&#34;conj&#34;, &#34;hamming&#34;, &#34;hanning&#34;, &#34;rectangle&#34;), default=&#34;conj&#34;,
+                        help=&#34;MUSIC STFT window: conj is HARK&#39;s default complex window (default); &#34;
+                             &#34;hamming restores the previous behavior&#34;)
+    parser.add_argument(&#34;--min-freq&#34;, type=float, default=500)
+    parser.add_argument(&#34;--max-freq&#34;, type=float, default=2800)
+    parser.add_argument(&#34;--min-deg&#34;, type=float, default=-180.,
+                        help=&#34;Minimum azimuth (degrees) whose transfer functions are searched (default: -180)&#34;)
+    parser.add_argument(&#34;--max-deg&#34;, type=float, default=180.,
+                        help=&#34;Maximum azimuth (degrees) whose transfer functions are searched (default: 180)&#34;)
     parser.add_argument(&#34;--music-src-num&#34;, type=int, default=2)
     parser.add_argument(&#34;--music-win-size&#34;, type=int, default=50)
     parser.add_argument(&#34;--music-step&#34;, type=int, default=50)
     parser.add_argument(&#34;--music-weight-type&#34;, choices=(&#34;uniform&#34;, &#34;A&#34;), default=&#34;uniform&#34;)
-    parser.add_argument(&#34;--thresh&#34;, type=float, default=33)
+    parser.add_argument(&#34;--music-eigenvalue-weight&#34;, choices=(&#34;none&#34;, &#34;normalized&#34;, &#34;unnormalized&#34;),
+                        default=&#34;unnormalized&#34;,
+                        help=&#34;Weight frequency bins by sqrt(largest eigenvalue): unnormalized as in HARK &#34;
+                             &#34;(default; power scales with input level), normalized (level independent), &#34;
+                             &#34;or none (previous unweighted average)&#34;)
+    parser.add_argument(&#34;--music-steering&#34;, choices=(&#34;amplitude&#34;, &#34;phase&#34;), default=&#34;amplitude&#34;,
+                        help=&#34;Steering vectors: amplitude uses the measured transfer function (default); &#34;
+                             &#34;phase uses unit-magnitude phases only (previous behavior)&#34;)
+    # With the default HARK-style eigenvalue weighting, simulated/virtual-mic test
+    # WAVs have a ~30 dB floor; 50 dB separates their sources (see README).
+    parser.add_argument(&#34;--thresh&#34;, type=float, default=50,
+                        help=&#34;MUSIC peak threshold in dB (default: 50; level dependent with &#34;
+                             &#34;--music-eigenvalue-weight unnormalized)&#34;)
     parser.add_argument(&#34;--tracker-max-diff&#34;, &#34;--max-diff&#34;, type=float, default=10.,
                         help=&#34;Maximum 3-D direction difference for matching a source (degrees)&#34;)
     parser.add_argument(&#34;--tracker-min-interval&#34;, &#34;--min-interval&#34;, type=float, default=1.,
@@ -131,7 +168,9 @@ Only one capture/processing worker runs, independently of browser connections.</
                                 min_freq=args.min_freq, max_freq=args.max_freq,
                                 src_num=args.music_src_num, music_win_size=args.music_win_size,
                                 music_step=args.music_step, weight_type=args.music_weight_type,
-                                threshold=args.thresh)
+                                steering=args.music_steering, window=args.stft_window,
+                                eigenvalue_weight=args.music_eigenvalue_weight,
+                                threshold=args.thresh, min_deg=args.min_deg, max_deg=args.max_deg)
         service = OnlineMusicService(localizer, device=args.device, sample_width=args.sample_width,
                                      chunk_size=args.chunk_size, queue_size=args.queue_size,
                                      client_queue_size=args.client_queue_size,
@@ -139,6 +178,7 @@ Only one capture/processing worker runs, independently of browser connections.</
                                      gsc_win_size=args.gsc_win_size, gsc_step=args.gsc_step,
                                      tracker_max_diff=args.tracker_max_diff,
                                      tracker_min_interval=args.tracker_min_interval,
+                                     input_gain_db=args.input_gain_db,
                                      transcription_options={&#34;threshold_db&#34;: args.transcription_threshold_db,
                                                             &#34;silence_seconds&#34;: args.transcription_silence,
                                                             &#34;max_seconds&#34;: args.transcription_max_turn})
@@ -161,6 +201,27 @@ Only one capture/processing worker runs, independently of browser connections.</
         signal.signal(signal.SIGTERM, previous_sigterm)</code></pre>
 </details>
 <div class="desc"></div>
+</dd>
+<dt id="micarrayx.online.server.validate_input_gain"><code class="name flex">
+<span>def <span class="ident">validate_input_gain</span></span>(<span>gain_db)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def validate_input_gain(gain_db):
+    &#34;&#34;&#34;Return a finite software input gain in dB within INPUT_GAIN_RANGE_DB.&#34;&#34;&#34;
+    try:
+        finite = math.isfinite(gain_db)
+    except (TypeError, OverflowError):
+        finite = False
+    low, high = INPUT_GAIN_RANGE_DB
+    if isinstance(gain_db, bool) or not finite or not low &lt;= gain_db &lt;= high:
+        raise ValueError(f&#34;input_gain_db must be a number between {low:g} and {high:g} dB&#34;)
+    return float(gain_db)</code></pre>
+</details>
+<div class="desc"><p>Return a finite software input gain in dB within INPUT_GAIN_RANGE_DB.</p></div>
 </dd>
 </dl>
 </section>
@@ -553,7 +614,7 @@ before writing the output to stderr.</p></div>
 </dd>
 <dt id="micarrayx.online.server.OnlineMusicService"><code class="flex name class">
 <span>class <span class="ident">OnlineMusicService</span></span>
-<span>(</span><span>localizer,<br>*,<br>device='micarrayx_capture',<br>sample_width=2,<br>chunk_size=1024,<br>queue_size=64,<br>client_queue_size=32,<br>capture_factory=None,<br>gsc_enabled=True,<br>gsc_mode='ds',<br>gsc_win_size=50,<br>gsc_step=10,<br>tracker_max_diff=10.0,<br>tracker_min_interval=1.0,<br>transcription_options=None)</span>
+<span>(</span><span>localizer,<br>*,<br>device='micarrayx_capture',<br>sample_width=2,<br>chunk_size=1024,<br>queue_size=64,<br>client_queue_size=32,<br>capture_factory=None,<br>gsc_enabled=True,<br>gsc_mode='ds',<br>gsc_win_size=50,<br>gsc_step=10,<br>tracker_max_diff=10.0,<br>tracker_min_interval=1.0,<br>input_gain_db=0.0,<br>transcription_options=None)</span>
 </code></dt>
 <dd>
 <details class="source">
@@ -571,10 +632,11 @@ before writing the output to stderr.</p></div>
     def __init__(self, localizer, *, device=&#34;micarrayx_capture&#34;, sample_width=2,
                  chunk_size=1024, queue_size=64, client_queue_size=32, capture_factory=None,
                  gsc_enabled=True, gsc_mode=&#34;ds&#34;, gsc_win_size=50, gsc_step=10,
-                 tracker_max_diff=10., tracker_min_interval=1.,
+                 tracker_max_diff=10., tracker_min_interval=1., input_gain_db=0.,
                  transcription_options=None):
         if not isinstance(client_queue_size, int) or client_queue_size &lt; 1:
             raise ValueError(&#34;client_queue_size must be a positive integer&#34;)
+        self.input_gain_db = validate_input_gain(input_gain_db)
         self.localizer = localizer
         self.tracker = SourceTracker(max_diff=tracker_max_diff, min_interval=tracker_min_interval)
         self.enhancer = (DirectionalGSCBank(
@@ -612,15 +674,24 @@ before writing the output to stderr.</p></div>
         self.config = {
             &#34;protocol_version&#34;: 3, &#34;stream_id&#34;: self.stream_id, &#34;device&#34;: str(device),
             &#34;config_revision&#34;: 0,
-            &#34;parameters&#34;: {&#34;min_freq&#34;: localizer.min_freq, &#34;max_freq&#34;: localizer.max_freq,
+            &#34;parameters&#34;: {&#34;input_gain_db&#34;: self.input_gain_db,
+                           &#34;min_freq&#34;: localizer.min_freq, &#34;max_freq&#34;: localizer.max_freq,
                            &#34;music_src_num&#34;: localizer.src_num, &#34;thresh&#34;: localizer.threshold,
+                           &#34;min_deg&#34;: localizer.min_deg, &#34;max_deg&#34;: localizer.max_deg,
                            &#34;max_diff_deg&#34;: self.tracker.max_diff,
                            &#34;min_interval_seconds&#34;: self.tracker.min_interval},
+            # Only these transfer functions are used; other power_db entries are null.
+            &#34;active_direction_ids&#34;: [int(key) for key in localizer.active_direction_ids],
             &#34;channels&#34;: localizer.channels, &#34;sample_rate&#34;: localizer.sample_rate,
-            &#34;sample_width&#34;: sample_width, &#34;fft_len&#34;: localizer.fft_len,
+            &#34;sample_width&#34;: sample_width,
+            &#34;input_gain&#34;: {&#34;min_db&#34;: INPUT_GAIN_RANGE_DB[0], &#34;max_db&#34;: INPUT_GAIN_RANGE_DB[1],
+                           &#34;mode&#34;: &#34;software&#34;, &#34;clipping&#34;: &#34;full_scale&#34;},
+            &#34;fft_len&#34;: localizer.fft_len,
             &#34;stft_step&#34;: localizer.stft_step, &#34;music_win_size&#34;: localizer.music_win_size,
             &#34;music_step&#34;: localizer.music_step, &#34;src_num&#34;: localizer.src_num,
             &#34;threshold_db&#34;: localizer.threshold, &#34;weight_type&#34;: localizer.weight_type,
+            &#34;steering&#34;: localizer.steering, &#34;window&#34;: localizer.window,
+            &#34;eigenvalue_weight&#34;: localizer.eigenvalue_weight,
             &#34;min_freq&#34;: localizer.min_bin * localizer.df,
             &#34;max_freq_exclusive&#34;: localizer.max_bin * localizer.df,
             &#34;update_interval_seconds&#34;: localizer.music_step * localizer.stft_step / localizer.sample_rate,
@@ -681,7 +752,7 @@ before writing the output to stderr.</p></div>
         if not isinstance(changes, dict) or not changes:
             raise ValueError(&#34;Supply a nonempty JSON object of parameters&#34;)
         normalized = {}
-        allowed = {&#34;min_freq&#34;, &#34;max_freq&#34;, &#34;music_src_num&#34;, &#34;thresh&#34;,
+        allowed = {&#34;input_gain_db&#34;, &#34;min_freq&#34;, &#34;max_freq&#34;, &#34;music_src_num&#34;, &#34;thresh&#34;, &#34;min_deg&#34;, &#34;max_deg&#34;,
                    &#34;max_diff_deg&#34;, &#34;min_interval_seconds&#34;}
         for key, value in changes.items():
             if not isinstance(key, str):
@@ -700,16 +771,20 @@ before writing the output to stderr.</p></div>
             current = self.configuration()
             parameters = {**current[&#34;parameters&#34;], **normalized}
             localizer = self.localizer
+            input_gain_db = validate_input_gain(parameters[&#34;input_gain_db&#34;])
             low, high = localizer.validate_parameters(
                 min_freq=parameters[&#34;min_freq&#34;], max_freq=parameters[&#34;max_freq&#34;],
-                src_num=parameters[&#34;music_src_num&#34;], threshold=parameters[&#34;thresh&#34;])
+                src_num=parameters[&#34;music_src_num&#34;], threshold=parameters[&#34;thresh&#34;],
+                min_deg=parameters[&#34;min_deg&#34;], max_deg=parameters[&#34;max_deg&#34;])
             validated_tracker = SourceTracker(max_diff=parameters[&#34;max_diff_deg&#34;],
                                                min_interval=parameters[&#34;min_interval_seconds&#34;])
             if parameters == current[&#34;parameters&#34;]:
                 return current
             # All validation finishes before any live state is changed.
+            self.input_gain_db = input_gain_db
             localizer.configure(min_freq=parameters[&#34;min_freq&#34;], max_freq=parameters[&#34;max_freq&#34;],
-                                src_num=parameters[&#34;music_src_num&#34;], threshold=parameters[&#34;thresh&#34;])
+                                src_num=parameters[&#34;music_src_num&#34;], threshold=parameters[&#34;thresh&#34;],
+                                min_deg=parameters[&#34;min_deg&#34;], max_deg=parameters[&#34;max_deg&#34;])
             self.tracker.configure(max_diff=validated_tracker.max_diff,
                                    min_interval=validated_tracker.min_interval)
             if self.enhancer:
@@ -720,6 +795,7 @@ before writing the output to stderr.</p></div>
                        &#34;parameters&#34;: parameters, &#34;src_num&#34;: localizer.src_num,
                        &#34;threshold_db&#34;: localizer.threshold, &#34;min_freq&#34;: low * localizer.df,
                        &#34;max_freq_exclusive&#34;: high * localizer.df,
+                       &#34;active_direction_ids&#34;: [int(key) for key in localizer.active_direction_ids],
                        &#34;tracker&#34;: {**current[&#34;tracker&#34;], &#34;max_diff_deg&#34;: self.tracker.max_diff,
                                    &#34;min_interval_seconds&#34;: self.tracker.min_interval}}
             with self._lock:
@@ -809,6 +885,8 @@ before writing the output to stderr.</p></div>
             self.finished.set()
 
     def _process_block(self, block):
+        # Gain precedes levels, MUSIC, GSC and transcription, as a preamp would.
+        block = apply_input_gain(block, self.input_gain_db)
         started = time.perf_counter()
         results = self.localizer.process(block)
         music_ms = (time.perf_counter() - started) * 1000
@@ -1005,7 +1083,7 @@ capture_factory is injectable for tests and alternate streaming inputs.</p></div
     if not isinstance(changes, dict) or not changes:
         raise ValueError(&#34;Supply a nonempty JSON object of parameters&#34;)
     normalized = {}
-    allowed = {&#34;min_freq&#34;, &#34;max_freq&#34;, &#34;music_src_num&#34;, &#34;thresh&#34;,
+    allowed = {&#34;input_gain_db&#34;, &#34;min_freq&#34;, &#34;max_freq&#34;, &#34;music_src_num&#34;, &#34;thresh&#34;, &#34;min_deg&#34;, &#34;max_deg&#34;,
                &#34;max_diff_deg&#34;, &#34;min_interval_seconds&#34;}
     for key, value in changes.items():
         if not isinstance(key, str):
@@ -1024,16 +1102,20 @@ capture_factory is injectable for tests and alternate streaming inputs.</p></div
         current = self.configuration()
         parameters = {**current[&#34;parameters&#34;], **normalized}
         localizer = self.localizer
+        input_gain_db = validate_input_gain(parameters[&#34;input_gain_db&#34;])
         low, high = localizer.validate_parameters(
             min_freq=parameters[&#34;min_freq&#34;], max_freq=parameters[&#34;max_freq&#34;],
-            src_num=parameters[&#34;music_src_num&#34;], threshold=parameters[&#34;thresh&#34;])
+            src_num=parameters[&#34;music_src_num&#34;], threshold=parameters[&#34;thresh&#34;],
+            min_deg=parameters[&#34;min_deg&#34;], max_deg=parameters[&#34;max_deg&#34;])
         validated_tracker = SourceTracker(max_diff=parameters[&#34;max_diff_deg&#34;],
                                            min_interval=parameters[&#34;min_interval_seconds&#34;])
         if parameters == current[&#34;parameters&#34;]:
             return current
         # All validation finishes before any live state is changed.
+        self.input_gain_db = input_gain_db
         localizer.configure(min_freq=parameters[&#34;min_freq&#34;], max_freq=parameters[&#34;max_freq&#34;],
-                            src_num=parameters[&#34;music_src_num&#34;], threshold=parameters[&#34;thresh&#34;])
+                            src_num=parameters[&#34;music_src_num&#34;], threshold=parameters[&#34;thresh&#34;],
+                            min_deg=parameters[&#34;min_deg&#34;], max_deg=parameters[&#34;max_deg&#34;])
         self.tracker.configure(max_diff=validated_tracker.max_diff,
                                min_interval=validated_tracker.min_interval)
         if self.enhancer:
@@ -1044,6 +1126,7 @@ capture_factory is injectable for tests and alternate streaming inputs.</p></div
                    &#34;parameters&#34;: parameters, &#34;src_num&#34;: localizer.src_num,
                    &#34;threshold_db&#34;: localizer.threshold, &#34;min_freq&#34;: low * localizer.df,
                    &#34;max_freq_exclusive&#34;: high * localizer.df,
+                   &#34;active_direction_ids&#34;: [int(key) for key in localizer.active_direction_ids],
                    &#34;tracker&#34;: {**current[&#34;tracker&#34;], &#34;max_diff_deg&#34;: self.tracker.max_diff,
                                &#34;min_interval_seconds&#34;: self.tracker.min_interval}}
         with self._lock:
@@ -1102,8 +1185,10 @@ processing first, publication second; HTTP status reads remain cheap.</p></div>
 </li>
 <li><h3><a href="#header-functions">Functions</a></h3>
 <ul class="">
+<li><code><a title="micarrayx.online.server.apply_input_gain" href="#micarrayx.online.server.apply_input_gain">apply_input_gain</a></code></li>
 <li><code><a title="micarrayx.online.server.channel_levels" href="#micarrayx.online.server.channel_levels">channel_levels</a></code></li>
 <li><code><a title="micarrayx.online.server.main" href="#micarrayx.online.server.main">main</a></code></li>
+<li><code><a title="micarrayx.online.server.validate_input_gain" href="#micarrayx.online.server.validate_input_gain">validate_input_gain</a></code></li>
 </ul>
 </li>
 <li><h3><a href="#header-classes">Classes</a></h3>
