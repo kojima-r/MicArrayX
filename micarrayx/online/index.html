@@ -58,6 +58,10 @@ el.replaceWith(d);
 <dd>
 <div class="desc"><p>Streaming STFT, GSC update scheduling and weighted overlap-add synthesis.</p></div>
 </dd>
+<dt><code class="name"><a title="micarrayx.online.local_asr" href="local_asr.html">micarrayx.online.local_asr</a></code></dt>
+<dd>
+<div class="desc"><p>Start, stop and watch the local ASR server (transcription_server/) for the online server …</p></div>
+</dd>
 <dt><code class="name"><a title="micarrayx.online.localize" href="localize.html">micarrayx.online.localize</a></code></dt>
 <dd>
 <div class="desc"><p>Command line entry point for multichannel ALSA online MUSIC localization.</p></div>
@@ -277,7 +281,7 @@ class LocalizationResult:
 </dd>
 <dt id="micarrayx.online.OnlineGSC"><code class="flex name class">
 <span>class <span class="ident">OnlineGSC</span></span>
-<span>(</span><span>tf_config,<br>*,<br>theta=0.0,<br>direction_id=None,<br>mode='ds',<br>sample_rate=None,<br>fft_len=None,<br>stft_step=128,<br>filter_win_size=50,<br>filter_step=10)</span>
+<span>(</span><span>tf_config,<br>*,<br>theta=0.0,<br>direction_id=None,<br>mode='ds',<br>sample_rate=None,<br>fft_len=None,<br>stft_step=128,<br>filter_win_size=50,<br>filter_step=10,<br>adapt='always',<br>energy_guard_db=3.0)</span>
 </code></dt>
 <dd>
 <details class="source">
@@ -292,10 +296,26 @@ class LocalizationResult:
     and reconstructs audio continuously. flush() pads the final analysis window
     and returns the remaining output, trimmed to the exact input sample count.
     Before the first full training window, the fixed DS beam is used.
+
+    adapt=&#34;always&#34; trains on the latest filter_win_size frames whatever they
+    contain. adapt=&#34;target_absent&#34; trains only on frames the caller has marked
+    as free of the target (end_segment), and keeps the coefficients fixed while
+    the target is present. The first mode lets the canceller learn the speaker
+    itself whenever the target leaks into the blocked references (TF mismatch,
+    reverberation); the second cannot, since it never sees the speaker.
     &#34;&#34;&#34;
 
+    ADAPT_MODES = (&#34;always&#34;, &#34;target_absent&#34;)
+
     def __init__(self, tf_config, *, theta=0.0, direction_id=None, mode=&#34;ds&#34;, sample_rate=None,
-                 fft_len=None, stft_step=128, filter_win_size=50, filter_step=10):
+                 fft_len=None, stft_step=128, filter_win_size=50, filter_step=10, adapt=&#34;always&#34;,
+                 energy_guard_db=3.0):
+        if adapt not in self.ADAPT_MODES:
+            raise ValueError(&#34;adapt must be always or target_absent&#34;)
+        if not np.isfinite(energy_guard_db):
+            raise ValueError(&#34;energy_guard_db must be finite&#34;)
+        self.adapt = adapt
+        self.energy_guard_db = float(energy_guard_db)
         self.filter = GSCFilter(tf_config, theta=theta, direction_id=direction_id,
                                 mode=mode, mv_fallback=True)
         self.channels = self.filter.channels
@@ -334,6 +354,19 @@ class LocalizationResult:
         self._spectra = deque(maxlen=self.filter_win_size)
         self._ola = np.zeros(self.fft_len)
         self._weight = np.zeros(self.fft_len)
+        # A non-adaptive delay-and-sum beam toward the same direction, synthesized
+        # in parallel from the same STFT frames. The adaptive canceller trains on
+        # windows that contain the target itself, and with transfer-function
+        # mismatch it learns to cancel the speaker (measured: TAMAGO lost ~45 dB
+        # after the first fit, leaving only the first ~0.5 s for transcription).
+        # take_beam() returns this signal, sample-aligned with process()/flush().
+        self._ds_ola = np.zeros(self.fft_len)
+        self._ds_pending = []
+        # adapt=&#34;target_absent&#34;: frames since the last end_segment(), the previous
+        # segment awaiting confirmation, and the confirmed target-free frames.
+        self._segment = deque(maxlen=4 * self.filter_win_size)
+        self._unconfirmed = None
+        self._noise = deque(maxlen=self.filter_win_size)
         self.input_samples = self.output_samples = self.frame_count = self.updates = 0
         self._flushed = False
 
@@ -348,8 +381,9 @@ class LocalizationResult:
             raise RuntimeError(&#34;Call reset() before retargeting a finished stream&#34;)
         if direction_id == self.filter.src_index:
             return
-        trained = len(self._spectra) == self.filter_win_size
-        spec = np.stack(self._spectra, axis=1) if trained else None
+        history = self._noise if self.adapt == &#34;target_absent&#34; else self._spectra
+        trained = len(history) == self.filter_win_size
+        spec = np.stack(history, axis=1) if trained else None
         self.filter.retarget(direction_id, training_spec=spec)
         if trained:
             self.updates += 1
@@ -358,14 +392,21 @@ class LocalizationResult:
         spectrum = np.fft.rfft(samples * self._window, axis=1)
         self._spectra.append(spectrum)
         self.frame_count += 1
-        if (self.frame_count &gt;= self.filter_win_size
+        if self.adapt == &#34;target_absent&#34;:
+            self._segment.append(spectrum)
+        elif (self.frame_count &gt;= self.filter_win_size
                 and (self.frame_count - self.filter_win_size) % self.filter_step == 0):
             self.filter.fit(np.stack(self._spectra, axis=1))
             self.updates += 1
         filtered = self.filter.apply(spectrum[:, None, :])[0, 0]
+        beam = wiener.apply_filter_freq(spectrum[:, None, :], self.filter.phase / self.channels)[0, 0]
         self._ola += np.fft.irfft(filtered, n=self.fft_len) * self._window
+        self._ds_ola += np.fft.irfft(beam, n=self.fft_len) * self._window
         self._weight += self._window ** 2
         output = self._normalize(self._ola[:self.stft_step], self._weight[:self.stft_step])
+        self._ds_pending.append(self._normalize(self._ds_ola[:self.stft_step], self._weight[:self.stft_step]))
+        self._ds_ola[:-self.stft_step] = self._ds_ola[self.stft_step:].copy()
+        self._ds_ola[-self.stft_step:] = 0
         self._ola[:-self.stft_step] = self._ola[self.stft_step:].copy()
         self._weight[:-self.stft_step] = self._weight[self.stft_step:].copy()
         self._ola[-self.stft_step:] = 0
@@ -397,6 +438,58 @@ class LocalizationResult:
         self.output_samples += result.shape[1]
         return result
 
+    def end_segment(self, target_present):
+        &#34;&#34;&#34;Label the frames since the previous call (adapt=&#34;target_absent&#34; only).
+
+        Call at each localization result, which describes the audio just fed. A
+        segment is used for training only when this result and the next one
+        both find the target absent: detection lags speech onset by up to a
+        localization window, so a segment that merely precedes a detection may
+        already hold the first syllable. Training frames are confirmed noise;
+        the coefficients are refitted when a segment is committed and stay
+        fixed in between, in particular for as long as the target is present.
+
+        Localization misses quiet stretches of speech, so a segment whose
+        fixed-beam power exceeds that of the confirmed noise by energy_guard_db
+        also counts as present (measured: MUSIC lost a talker for 2 s mid-
+        sentence, and training on that speech cost 5 dB of the speaker).
+        &#34;&#34;&#34;
+        if self.adapt != &#34;target_absent&#34;:
+            return
+        segment, self._segment = list(self._segment), deque(maxlen=4 * self.filter_win_size)
+        if self._noise and segment and (self._beam_power(segment) &gt; self._beam_power(self._noise)
+                                        * 10 ** (self.energy_guard_db / 10)):
+            target_present = True
+        if target_present:
+            self._unconfirmed = None
+            return
+        if self._unconfirmed:
+            self.add_noise(self._unconfirmed)
+        self._unconfirmed = segment
+
+    def _beam_power(self, frames):
+        beam = np.einsum(&#34;fc,tcf-&gt;tf&#34;, (self.filter.phase / self.channels).conj(), np.stack(frames))
+        return float(np.mean(np.abs(beam) ** 2))
+
+    def noise_frames(self, samples):
+        &#34;&#34;&#34;STFT frames of a separate multichannel excerpt, without touching the stream.&#34;&#34;&#34;
+        samples = np.asarray(samples, float)
+        return [np.fft.rfft(samples[:, start:start + self.fft_len] * self._window, axis=1)
+                for start in range(0, samples.shape[1] - self.fft_len + 1, self.stft_step)]
+
+    def add_noise(self, frames):
+        &#34;&#34;&#34;Add confirmed target-free STFT frames and refit once enough exist.&#34;&#34;&#34;
+        self._noise.extend(frames)
+        if frames and len(self._noise) == self.filter_win_size:
+            self.filter.fit(np.stack(self._noise, axis=1))
+            self.updates += 1
+
+    def take_beam(self):
+        &#34;&#34;&#34;Return and clear the delay-and-sum samples matching the GSC output so far.&#34;&#34;&#34;
+        beam = np.concatenate(self._ds_pending) if self._ds_pending else np.empty(0)
+        self._ds_pending = []
+        return beam
+
     def flush(self):
         &#34;&#34;&#34;Finish once, including the overlap tail, without adding duration.&#34;&#34;&#34;
         if self._flushed:
@@ -409,10 +502,12 @@ class LocalizationResult:
             frame = self._frame(padded)
             count = min(len(frame), self.input_samples - self.output_samples)
             output.append(frame[:count])
+            self._ds_pending[-1] = self._ds_pending[-1][:count]
             self.output_samples += count
         remaining = self.input_samples - self.output_samples
         if remaining:
             output.append(self._normalize(self._ola[:remaining], self._weight[:remaining]))
+            self._ds_pending.append(self._normalize(self._ds_ola[:remaining], self._weight[:remaining]))
             self.output_samples += remaining
         self._samples = np.empty((self.channels, 0))
         self._flushed = True
@@ -423,9 +518,89 @@ class LocalizationResult:
 retains overlapping samples, schedules fit() on past/current STFT windows,
 and reconstructs audio continuously. flush() pads the final analysis window
 and returns the remaining output, trimmed to the exact input sample count.
-Before the first full training window, the fixed DS beam is used.</p></div>
+Before the first full training window, the fixed DS beam is used.</p>
+<p>adapt="always" trains on the latest filter_win_size frames whatever they
+contain. adapt="target_absent" trains only on frames the caller has marked
+as free of the target (end_segment), and keeps the coefficients fixed while
+the target is present. The first mode lets the canceller learn the speaker
+itself whenever the target leaks into the blocked references (TF mismatch,
+reverberation); the second cannot, since it never sees the speaker.</p></div>
+<h3>Class variables</h3>
+<dl>
+<dt id="micarrayx.online.OnlineGSC.ADAPT_MODES"><code class="name">var <span class="ident">ADAPT_MODES</span></code></dt>
+<dd>
+<div class="desc"></div>
+</dd>
+</dl>
 <h3>Methods</h3>
 <dl>
+<dt id="micarrayx.online.OnlineGSC.add_noise"><code class="name flex">
+<span>def <span class="ident">add_noise</span></span>(<span>self, frames)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def add_noise(self, frames):
+    &#34;&#34;&#34;Add confirmed target-free STFT frames and refit once enough exist.&#34;&#34;&#34;
+    self._noise.extend(frames)
+    if frames and len(self._noise) == self.filter_win_size:
+        self.filter.fit(np.stack(self._noise, axis=1))
+        self.updates += 1</code></pre>
+</details>
+<div class="desc"><p>Add confirmed target-free STFT frames and refit once enough exist.</p></div>
+</dd>
+<dt id="micarrayx.online.OnlineGSC.end_segment"><code class="name flex">
+<span>def <span class="ident">end_segment</span></span>(<span>self, target_present)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def end_segment(self, target_present):
+    &#34;&#34;&#34;Label the frames since the previous call (adapt=&#34;target_absent&#34; only).
+
+    Call at each localization result, which describes the audio just fed. A
+    segment is used for training only when this result and the next one
+    both find the target absent: detection lags speech onset by up to a
+    localization window, so a segment that merely precedes a detection may
+    already hold the first syllable. Training frames are confirmed noise;
+    the coefficients are refitted when a segment is committed and stay
+    fixed in between, in particular for as long as the target is present.
+
+    Localization misses quiet stretches of speech, so a segment whose
+    fixed-beam power exceeds that of the confirmed noise by energy_guard_db
+    also counts as present (measured: MUSIC lost a talker for 2 s mid-
+    sentence, and training on that speech cost 5 dB of the speaker).
+    &#34;&#34;&#34;
+    if self.adapt != &#34;target_absent&#34;:
+        return
+    segment, self._segment = list(self._segment), deque(maxlen=4 * self.filter_win_size)
+    if self._noise and segment and (self._beam_power(segment) &gt; self._beam_power(self._noise)
+                                    * 10 ** (self.energy_guard_db / 10)):
+        target_present = True
+    if target_present:
+        self._unconfirmed = None
+        return
+    if self._unconfirmed:
+        self.add_noise(self._unconfirmed)
+    self._unconfirmed = segment</code></pre>
+</details>
+<div class="desc"><p>Label the frames since the previous call (adapt="target_absent" only).</p>
+<p>Call at each localization result, which describes the audio just fed. A
+segment is used for training only when this result and the next one
+both find the target absent: detection lags speech onset by up to a
+localization window, so a segment that merely precedes a detection may
+already hold the first syllable. Training frames are confirmed noise;
+the coefficients are refitted when a segment is committed and stay
+fixed in between, in particular for as long as the target is present.</p>
+<p>Localization misses quiet stretches of speech, so a segment whose
+fixed-beam power exceeds that of the confirmed noise by energy_guard_db
+also counts as present (measured: MUSIC lost a talker for 2 s mid-
+sentence, and training on that speech cost 5 dB of the speaker).</p></div>
+</dd>
 <dt id="micarrayx.online.OnlineGSC.flush"><code class="name flex">
 <span>def <span class="ident">flush</span></span>(<span>self)</span>
 </code></dt>
@@ -446,16 +621,34 @@ Before the first full training window, the fixed DS beam is used.</p></div>
         frame = self._frame(padded)
         count = min(len(frame), self.input_samples - self.output_samples)
         output.append(frame[:count])
+        self._ds_pending[-1] = self._ds_pending[-1][:count]
         self.output_samples += count
     remaining = self.input_samples - self.output_samples
     if remaining:
         output.append(self._normalize(self._ola[:remaining], self._weight[:remaining]))
+        self._ds_pending.append(self._normalize(self._ds_ola[:remaining], self._weight[:remaining]))
         self.output_samples += remaining
     self._samples = np.empty((self.channels, 0))
     self._flushed = True
     return np.concatenate(output)[None, :] if output else np.empty((1, 0))</code></pre>
 </details>
 <div class="desc"><p>Finish once, including the overlap tail, without adding duration.</p></div>
+</dd>
+<dt id="micarrayx.online.OnlineGSC.noise_frames"><code class="name flex">
+<span>def <span class="ident">noise_frames</span></span>(<span>self, samples)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def noise_frames(self, samples):
+    &#34;&#34;&#34;STFT frames of a separate multichannel excerpt, without touching the stream.&#34;&#34;&#34;
+    samples = np.asarray(samples, float)
+    return [np.fft.rfft(samples[:, start:start + self.fft_len] * self._window, axis=1)
+            for start in range(0, samples.shape[1] - self.fft_len + 1, self.stft_step)]</code></pre>
+</details>
+<div class="desc"><p>STFT frames of a separate multichannel excerpt, without touching the stream.</p></div>
 </dd>
 <dt id="micarrayx.online.OnlineGSC.process"><code class="name flex">
 <span>def <span class="ident">process</span></span>(<span>self, samples)</span>
@@ -503,6 +696,19 @@ Before the first full training window, the fixed DS beam is used.</p></div>
     self._spectra = deque(maxlen=self.filter_win_size)
     self._ola = np.zeros(self.fft_len)
     self._weight = np.zeros(self.fft_len)
+    # A non-adaptive delay-and-sum beam toward the same direction, synthesized
+    # in parallel from the same STFT frames. The adaptive canceller trains on
+    # windows that contain the target itself, and with transfer-function
+    # mismatch it learns to cancel the speaker (measured: TAMAGO lost ~45 dB
+    # after the first fit, leaving only the first ~0.5 s for transcription).
+    # take_beam() returns this signal, sample-aligned with process()/flush().
+    self._ds_ola = np.zeros(self.fft_len)
+    self._ds_pending = []
+    # adapt=&#34;target_absent&#34;: frames since the last end_segment(), the previous
+    # segment awaiting confirmation, and the confirmed target-free frames.
+    self._segment = deque(maxlen=4 * self.filter_win_size)
+    self._unconfirmed = None
+    self._noise = deque(maxlen=self.filter_win_size)
     self.input_samples = self.output_samples = self.frame_count = self.updates = 0
     self._flushed = False</code></pre>
 </details>
@@ -527,8 +733,9 @@ Before the first full training window, the fixed DS beam is used.</p></div>
         raise RuntimeError(&#34;Call reset() before retargeting a finished stream&#34;)
     if direction_id == self.filter.src_index:
         return
-    trained = len(self._spectra) == self.filter_win_size
-    spec = np.stack(self._spectra, axis=1) if trained else None
+    history = self._noise if self.adapt == &#34;target_absent&#34; else self._spectra
+    trained = len(history) == self.filter_win_size
+    spec = np.stack(history, axis=1) if trained else None
     self.filter.retarget(direction_id, training_spec=spec)
     if trained:
         self.updates += 1</code></pre>
@@ -537,6 +744,22 @@ Before the first full training window, the fixed DS beam is used.</p></div>
 <p>For an unchanged direction the learned filter remains untouched. A new
 steering vector is fitted from the same retained raw spectra, while
 overlap-add, sample counters and the processor identity are preserved.</p></div>
+</dd>
+<dt id="micarrayx.online.OnlineGSC.take_beam"><code class="name flex">
+<span>def <span class="ident">take_beam</span></span>(<span>self)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def take_beam(self):
+    &#34;&#34;&#34;Return and clear the delay-and-sum samples matching the GSC output so far.&#34;&#34;&#34;
+    beam = np.concatenate(self._ds_pending) if self._ds_pending else np.empty(0)
+    self._ds_pending = []
+    return beam</code></pre>
+</details>
+<div class="desc"><p>Return and clear the delay-and-sum samples matching the GSC output so far.</p></div>
 </dd>
 </dl>
 </dd>
@@ -1365,6 +1588,7 @@ them. Downstream enhancement should retain processors for all tracks.</p></div>
 <li><code><a title="micarrayx.online.enhancement" href="enhancement.html">micarrayx.online.enhancement</a></code></li>
 <li><code><a title="micarrayx.online.filter_gsc" href="filter_gsc.html">micarrayx.online.filter_gsc</a></code></li>
 <li><code><a title="micarrayx.online.gsc" href="gsc.html">micarrayx.online.gsc</a></code></li>
+<li><code><a title="micarrayx.online.local_asr" href="local_asr.html">micarrayx.online.local_asr</a></code></li>
 <li><code><a title="micarrayx.online.localize" href="localize.html">micarrayx.online.localize</a></code></li>
 <li><code><a title="micarrayx.online.music" href="music.html">micarrayx.online.music</a></code></li>
 <li><code><a title="micarrayx.online.server" href="server.html">micarrayx.online.server</a></code></li>
@@ -1395,11 +1619,16 @@ them. Downstream enhancement should retain processors for all tracks.</p></div>
 </li>
 <li>
 <h4><code><a title="micarrayx.online.OnlineGSC" href="#micarrayx.online.OnlineGSC">OnlineGSC</a></code></h4>
-<ul class="">
+<ul class="two-column">
+<li><code><a title="micarrayx.online.OnlineGSC.ADAPT_MODES" href="#micarrayx.online.OnlineGSC.ADAPT_MODES">ADAPT_MODES</a></code></li>
+<li><code><a title="micarrayx.online.OnlineGSC.add_noise" href="#micarrayx.online.OnlineGSC.add_noise">add_noise</a></code></li>
+<li><code><a title="micarrayx.online.OnlineGSC.end_segment" href="#micarrayx.online.OnlineGSC.end_segment">end_segment</a></code></li>
 <li><code><a title="micarrayx.online.OnlineGSC.flush" href="#micarrayx.online.OnlineGSC.flush">flush</a></code></li>
+<li><code><a title="micarrayx.online.OnlineGSC.noise_frames" href="#micarrayx.online.OnlineGSC.noise_frames">noise_frames</a></code></li>
 <li><code><a title="micarrayx.online.OnlineGSC.process" href="#micarrayx.online.OnlineGSC.process">process</a></code></li>
 <li><code><a title="micarrayx.online.OnlineGSC.reset" href="#micarrayx.online.OnlineGSC.reset">reset</a></code></li>
 <li><code><a title="micarrayx.online.OnlineGSC.retarget" href="#micarrayx.online.OnlineGSC.retarget">retarget</a></code></li>
+<li><code><a title="micarrayx.online.OnlineGSC.take_beam" href="#micarrayx.online.OnlineGSC.take_beam">take_beam</a></code></li>
 </ul>
 </li>
 <li>

@@ -81,7 +81,7 @@ bounded input history, sample positions and transport representations only.</p>
 <dl>
 <dt id="micarrayx.online.enhancement.DirectionalGSCBank"><code class="flex name class">
 <span>class <span class="ident">DirectionalGSCBank</span></span>
-<span>(</span><span>tf_config, *, max_sources, **gsc_options)</span>
+<span>(</span><span>tf_config, *, max_sources, output='gsc', seed_exclude_deg=30.0, **gsc_options)</span>
 </code></dt>
 <dd>
 <details class="source">
@@ -100,9 +100,27 @@ bounded input history, sample positions and transport representations only.</p>
     source_id is flushed. max_sources limits detections, not retained tracks.
     &#34;&#34;&#34;
 
-    def __init__(self, tf_config, *, max_sources, **gsc_options):
+    def __init__(self, tf_config, *, max_sources, output=&#34;gsc&#34;, seed_exclude_deg=30., **gsc_options):
         if not isinstance(max_sources, int) or max_sources &lt; 1:
             raise ValueError(&#34;max_sources must be a positive integer&#34;)
+        if output not in (&#34;gsc&#34;, &#34;ds&#34;):
+            raise ValueError(&#34;output must be gsc or ds&#34;)
+        if not np.isfinite(seed_exclude_deg) or not 0 &lt;= seed_exclude_deg &lt;= 180:
+            raise ValueError(&#34;seed_exclude_deg must be between 0 and 180 degrees&#34;)
+        # Which signal the packets carry: the adaptive GSC output, or the fixed
+        # delay-and-sum beam (OnlineGSC.take_beam) toward the same direction. One
+        # signal serves playback, waveform, levels and transcription alike.
+        self.output = output
+        # adapt=&#34;target_absent&#34; (OnlineGSC): each stream trains only on audio its
+        # own source was absent from. A new stream is seeded from recent audio in
+        # which nothing was detected within seed_exclude_deg of its direction, so
+        # it can suppress a continuous interferer from its first frame instead of
+        # waiting for the speaker&#39;s first pause. Other sources&#39; audio is exactly
+        # what it should learn to cancel.
+        self.adapt = gsc_options.get(&#34;adapt&#34;, &#34;always&#34;)
+        self.seed_exclude_deg = float(seed_exclude_deg)
+        self._segment_samples = []
+        self._recent = []  # [(samples, detected azimuths)] per localization result
         probe = OnlineGSC(tf_config, **gsc_options)
         self.tf_config, self.options = tf_config, gsc_options
         self.max_sources = max_sources
@@ -116,7 +134,7 @@ bounded input history, sample positions and transport representations only.</p>
     @property
     def targets(self):
         return [{**stream[&#34;source&#34;], &#34;audio_stream_id&#34;: stream[&#34;id&#34;],
-                 &#34;mode&#34;: stream[&#34;processor&#34;].filter.mode,
+                 &#34;mode&#34;: stream[&#34;processor&#34;].filter.mode, &#34;adapt&#34;: stream[&#34;processor&#34;].adapt,
                  &#34;latency_samples&#34;: self.latency_samples}
                 for stream in self._streams.values()]
 
@@ -124,7 +142,12 @@ bounded input history, sample positions and transport representations only.</p>
         processor = stream[&#34;processor&#34;]
         stream[&#34;sequence&#34;] += 1
         end = stream[&#34;origin&#34;] + processor.output_samples
-        return {**stream[&#34;source&#34;], &#34;audio_stream_id&#34;: stream[&#34;id&#34;],
+        beam = processor.take_beam()  # always drained, so it stays sample-aligned
+        if beam.shape[0] != samples.shape[1]:
+            raise RuntimeError(&#34;delay-and-sum beam is out of step with the GSC output&#34;)
+        if self.output == &#34;ds&#34;:
+            samples = beam[None, :]
+        return {**stream[&#34;source&#34;], &#34;audio_stream_id&#34;: stream[&#34;id&#34;], &#34;output&#34;: self.output,
                 &#34;sequence&#34;: stream[&#34;sequence&#34;], &#34;sample_rate&#34;: self.sample_rate,
                 &#34;sample_start&#34;: end - samples.shape[1], &#34;sample_end&#34;: end,
                 &#34;mode&#34;: processor.filter.mode, &#34;filter_updates&#34;: processor.updates,
@@ -140,6 +163,8 @@ bounded input history, sample positions and transport representations only.</p>
             return []
         self.input_samples += block.shape[1]
         self._history = np.concatenate((self._history, block), axis=1)[:, -self.history_samples:].copy()
+        if self.adapt == &#34;target_absent&#34;:
+            self._segment_samples.append(block)
         packets = []
         for stream in self._streams.values():
             output = stream[&#34;processor&#34;].process(block)
@@ -163,6 +188,9 @@ bounded input history, sample positions and transport representations only.</p>
         if any(source[&#34;direction_id&#34;] not in self.tf_config[&#34;tf&#34;] for source in sources):
             raise ValueError(&#34;target direction_id must exist in the transfer functions&#34;)
         ended, started = [], []
+        detected = {source[&#34;source_id&#34;] for source in result.sources}
+        if self.adapt == &#34;target_absent&#34;:
+            self._remember_segment([source[&#34;azimuth_deg&#34;] for source in result.sources])
         for key in list(self._streams):
             if key not in ids:
                 stream = self._streams.pop(key)
@@ -170,6 +198,11 @@ bounded input history, sample positions and transport representations only.</p>
         for source in sources:
             key = source[&#34;source_id&#34;]
             if key in self._streams:
+                # Present if this ID, or anything else near its direction, was
+                # detected: a talker&#39;s detections jump and split between IDs.
+                near = any(abs((other[&#34;azimuth_deg&#34;] - self._streams[key][&#34;source&#34;][&#34;azimuth_deg&#34;] + 180)
+                               % 360 - 180) &lt;= self.seed_exclude_deg for other in result.sources)
+                self._streams[key][&#34;processor&#34;].end_segment(key in detected or near)
                 self._streams[key][&#34;processor&#34;].retarget(source[&#34;direction_id&#34;])
                 self._streams[key][&#34;source&#34;] = dict(source)
                 continue
@@ -177,10 +210,40 @@ bounded input history, sample positions and transport representations only.</p>
                       &#34;origin&#34;: self.input_samples - self._history.shape[1],
                       &#34;processor&#34;: OnlineGSC(self.tf_config, direction_id=source[&#34;direction_id&#34;], **self.options)}
             self._streams[key] = stream
+            if self.adapt == &#34;target_absent&#34;:
+                self._seed(stream[&#34;processor&#34;], source[&#34;azimuth_deg&#34;])
             output = stream[&#34;processor&#34;].process(self._history)
             if output.shape[1]:
                 started.append(self._packet(stream, output))
         return ended, started
+
+    def _remember_segment(self, azimuths):
+        &#34;&#34;&#34;Keep the audio between localization results with what was detected in it.&#34;&#34;&#34;
+        segment = (np.concatenate(self._segment_samples, axis=1) if self._segment_samples
+                   else np.empty((self.channels, 0)))[:, -self.history_samples:]
+        self._segment_samples = []
+        self._recent.append((segment, list(azimuths)))
+        # The newest two can never qualify (see _seed); keep a full training
+        # window&#39;s worth before them, and drop the oldest only while the rest
+        # would still hold one.
+        while sum(part.shape[1] for part, _ in self._recent[1:-2]) &gt;= self.history_samples:
+            self._recent.pop(0)
+
+    def _seed(self, processor, azimuth):
+        &#34;&#34;&#34;Give a new stream the recent frames confirmed free of its direction.
+
+        A segment qualifies when neither its own result nor the next one saw a
+        source within seed_exclude_deg (detection lags onset by up to a window),
+        so the newest segment, which holds the onset that triggered the
+        detection, is never used.&#34;&#34;&#34;
+        near = lambda azimuths: any(abs((value - azimuth + 180) % 360 - 180) &lt;= self.seed_exclude_deg
+                                    for value in azimuths)
+        frames = []
+        for (segment, azimuths), (_, following) in zip(self._recent, self._recent[1:]):
+            if not near(azimuths) and not near(following):
+                frames += processor.noise_frames(segment)
+        if frames:
+            processor.add_noise(frames[-processor.filter_win_size:])
 
     def flush(self):
         return [self._packet(stream, stream[&#34;processor&#34;].flush(), ended=True)
@@ -205,7 +268,7 @@ source_id is flushed. max_sources limits detections, not retained tracks.</p></d
 <pre><code class="python">@property
 def targets(self):
     return [{**stream[&#34;source&#34;], &#34;audio_stream_id&#34;: stream[&#34;id&#34;],
-             &#34;mode&#34;: stream[&#34;processor&#34;].filter.mode,
+             &#34;mode&#34;: stream[&#34;processor&#34;].filter.mode, &#34;adapt&#34;: stream[&#34;processor&#34;].adapt,
              &#34;latency_samples&#34;: self.latency_samples}
             for stream in self._streams.values()]</code></pre>
 </details>
@@ -231,6 +294,8 @@ def targets(self):
         return []
     self.input_samples += block.shape[1]
     self._history = np.concatenate((self._history, block), axis=1)[:, -self.history_samples:].copy()
+    if self.adapt == &#34;target_absent&#34;:
+        self._segment_samples.append(block)
     packets = []
     for stream in self._streams.values():
         output = stream[&#34;processor&#34;].process(block)
@@ -278,6 +343,9 @@ def targets(self):
     if any(source[&#34;direction_id&#34;] not in self.tf_config[&#34;tf&#34;] for source in sources):
         raise ValueError(&#34;target direction_id must exist in the transfer functions&#34;)
     ended, started = [], []
+    detected = {source[&#34;source_id&#34;] for source in result.sources}
+    if self.adapt == &#34;target_absent&#34;:
+        self._remember_segment([source[&#34;azimuth_deg&#34;] for source in result.sources])
     for key in list(self._streams):
         if key not in ids:
             stream = self._streams.pop(key)
@@ -285,6 +353,11 @@ def targets(self):
     for source in sources:
         key = source[&#34;source_id&#34;]
         if key in self._streams:
+            # Present if this ID, or anything else near its direction, was
+            # detected: a talker&#39;s detections jump and split between IDs.
+            near = any(abs((other[&#34;azimuth_deg&#34;] - self._streams[key][&#34;source&#34;][&#34;azimuth_deg&#34;] + 180)
+                           % 360 - 180) &lt;= self.seed_exclude_deg for other in result.sources)
+            self._streams[key][&#34;processor&#34;].end_segment(key in detected or near)
             self._streams[key][&#34;processor&#34;].retarget(source[&#34;direction_id&#34;])
             self._streams[key][&#34;source&#34;] = dict(source)
             continue
@@ -292,6 +365,8 @@ def targets(self):
                   &#34;origin&#34;: self.input_samples - self._history.shape[1],
                   &#34;processor&#34;: OnlineGSC(self.tf_config, direction_id=source[&#34;direction_id&#34;], **self.options)}
         self._streams[key] = stream
+        if self.adapt == &#34;target_absent&#34;:
+            self._seed(stream[&#34;processor&#34;], source[&#34;azimuth_deg&#34;])
         output = stream[&#34;processor&#34;].process(self._history)
         if output.shape[1]:
             started.append(self._packet(stream, output))

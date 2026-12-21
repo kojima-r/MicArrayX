@@ -41,7 +41,8 @@ el.replaceWith(d);
 TrackerResult.to_dict(include_spectrum=True), channel levels, and timing.
 GET /api/config and /api/status provide JSON snapshots; /health reports health.
 PATCH /api/config atomically changes input gain and localization/tracking parameters.
-GET/PATCH /api/transcription snapshots/controls per-source opt-in transcription.
+GET/PATCH /api/transcription snapshots/controls per-source opt-in transcription, its language,
+and its engine (OpenAI Realtime or the local ASR server, with the local backend).
 GET /api/source-history and source_history SSE events expose completed source statistics.
 Only one capture/processing worker runs, independently of browser connections.</p>
 </section>
@@ -144,9 +145,45 @@ Only one capture/processing worker runs, independently of browser connections.</
     parser.add_argument(&#34;--gsc-mode&#34;, choices=(&#34;ds&#34;, &#34;mv&#34;), default=&#34;ds&#34;)
     parser.add_argument(&#34;--gsc-win-size&#34;, type=int, default=50)
     parser.add_argument(&#34;--gsc-step&#34;, type=int, default=10)
+    parser.add_argument(&#34;--gsc-adapt&#34;, choices=(&#34;target-absent&#34;, &#34;always&#34;), default=&#34;target-absent&#34;,
+                        help=&#34;When the GSC canceller learns (with --audio-output gsc): target-absent = only from &#34;
+                             &#34;audio in which that source was not detected, coefficients held while it speaks &#34;
+                             &#34;(default); always = from the latest window, speaker included (can cancel the speaker)&#34;)
     parser.add_argument(&#34;--no-gsc&#34;, action=&#34;store_true&#34;, help=&#34;Disable directional audio enhancement and audio events&#34;)
+    parser.add_argument(&#34;--transcribe-all&#34;, action=&#34;store_true&#34;,
+                        help=&#34;Start with transcription of every localized source on (switchable from the UI)&#34;)
+    parser.add_argument(&#34;--transcription-language&#34;, default=&#34;ja&#34;,
+                        help=&#34;Transcription language (ISO-639-1, default: ja); &#39;auto&#39; lets the model detect it&#34;)
+    parser.add_argument(&#34;--transcription-gain-db&#34;, type=float, default=0.,
+                        help=&#34;Gain applied only to the audio sent for transcription, before the energy gate &#34;
+                             &#34;(dB, -20 to 60; default: 0). Raise it for quiet arrays such as TAMAGO&#34;)
     parser.add_argument(&#34;--transcription-threshold-db&#34;, type=float, default=-45.,
                         help=&#34;Local transcription energy gate in dBFS (default: -45)&#34;)
+    parser.add_argument(&#34;--transcription-hysteresis-db&#34;, type=float, default=10.,
+                        help=&#34;Once a turn has started it continues while frames stay this many dB below &#34;
+                             &#34;--transcription-threshold-db, so a sentence&#39;s quieter end is not cut off (default: 10)&#34;)
+    parser.add_argument(&#34;--transcription-dump-dir&#34;,
+                        help=&#34;Save the audio of every transcription turn, exactly as sent &#34;
+                             &#34;(24 kHz mono WAV, after the gain), into this directory&#34;)
+    parser.add_argument(&#34;--audio-output&#34;, &#34;--transcription-beam&#34;, dest=&#34;audio_output&#34;, choices=(&#34;ds&#34;, &#34;gsc&#34;),
+                        default=&#34;gsc&#34;,
+                        help=&#34;Per-source audio for playback, waveform/levels and transcription alike: &#34;
+                             &#34;gsc = adaptive GSC output (default; with --gsc-adapt target-absent it learns only &#34;
+                             &#34;while its source is absent, so it removes noise without cancelling the speaker), &#34;
+                             &#34;ds = fixed delay-and-sum beam toward the source (no adaptation, less noise removal)&#34;)
+    parser.add_argument(&#34;--transcription-engine&#34;, choices=TRANSCRIPTION_ENGINES, default=&#34;openai&#34;,
+                        help=&#34;Where transcription runs: OpenAI Realtime, or the local ASR server &#34;
+                             &#34;(transcription_server/, started and stopped by this server). &#34;
+                             &#34;Switchable at runtime with PATCH /api/transcription {engine} (default: openai)&#34;)
+    parser.add_argument(&#34;--local-asr-backend&#34;, choices=LOCAL_ASR_BACKENDS, default=&#34;faster-whisper&#34;,
+                        help=&#34;Backend of the local ASR server (switchable at runtime; default: faster-whisper)&#34;)
+    parser.add_argument(&#34;--local-asr-host&#34;, default=&#34;127.0.0.1&#34;,
+                        help=&#34;Host of the local ASR server. On this machine it is started on demand; &#34;
+                             &#34;on another machine it must already be running (default: 127.0.0.1)&#34;)
+    parser.add_argument(&#34;--local-asr-port&#34;, type=int, default=8765,
+                        help=&#34;Port of the local ASR server (default: 8765)&#34;)
+    parser.add_argument(&#34;--local-asr-args&#34;, default=&#34;&#34;,
+                        help=&#34;Extra arguments for transcription_server/run.sh, e.g. \&#34;--device cpu --language ja\&#34;&#34;)
     parser.add_argument(&#34;--transcription-silence&#34;, type=float, default=.6,
                         help=&#34;Quiet seconds before committing a transcription turn (default: 0.6)&#34;)
     parser.add_argument(&#34;--transcription-max-turn&#34;, type=float, default=12.,
@@ -163,6 +200,9 @@ Only one capture/processing worker runs, independently of browser connections.</
         if args.list_devices:
             print_devices()
             return
+        if args.transcription_dump_dir:
+            os.makedirs(args.transcription_dump_dir, exist_ok=True)
+            LOGGER.info(&#34;Transcription turns are saved to %s&#34;, os.path.abspath(args.transcription_dump_dir))
         localizer = OnlineMUSIC(read_hark_tf(args.tf_filename), sample_rate=args.sample_rate,
                                 fft_len=args.stft_win_size, stft_step=args.stft_step,
                                 min_freq=args.min_freq, max_freq=args.max_freq,
@@ -179,9 +219,22 @@ Only one capture/processing worker runs, independently of browser connections.</
                                      tracker_max_diff=args.tracker_max_diff,
                                      tracker_min_interval=args.tracker_min_interval,
                                      input_gain_db=args.input_gain_db,
+                                     audio_output=args.audio_output,
+                                     gsc_adapt=args.gsc_adapt.replace(&#34;-&#34;, &#34;_&#34;),
+                                     local_asr={&#34;host&#34;: args.local_asr_host, &#34;port&#34;: args.local_asr_port,
+                                                &#34;extra_args&#34;: args.local_asr_args},
                                      transcription_options={&#34;threshold_db&#34;: args.transcription_threshold_db,
                                                             &#34;silence_seconds&#34;: args.transcription_silence,
-                                                            &#34;max_seconds&#34;: args.transcription_max_turn})
+                                                            &#34;max_seconds&#34;: args.transcription_max_turn,
+                                                            &#34;gain_db&#34;: args.transcription_gain_db,
+                                                            &#34;hysteresis_db&#34;: args.transcription_hysteresis_db,
+                                                            &#34;dump_dir&#34;: args.transcription_dump_dir,
+                                                            &#34;engine&#34;: args.transcription_engine,
+                                                            &#34;local_backend&#34;: args.local_asr_backend,
+                                                            &#34;language&#34;: (None if args.transcription_language == &#34;auto&#34;
+                                                                         else args.transcription_language)})
+        if args.transcribe_all:
+            service.transcriber.set_auto_all(True, [])
         server = MusicHTTPServer((args.host, args.port), service)
         def terminate(signum, frame):
             raise KeyboardInterrupt
@@ -614,7 +667,7 @@ before writing the output to stderr.</p></div>
 </dd>
 <dt id="micarrayx.online.server.OnlineMusicService"><code class="flex name class">
 <span>class <span class="ident">OnlineMusicService</span></span>
-<span>(</span><span>localizer,<br>*,<br>device='micarrayx_capture',<br>sample_width=2,<br>chunk_size=1024,<br>queue_size=64,<br>client_queue_size=32,<br>capture_factory=None,<br>gsc_enabled=True,<br>gsc_mode='ds',<br>gsc_win_size=50,<br>gsc_step=10,<br>tracker_max_diff=10.0,<br>tracker_min_interval=1.0,<br>input_gain_db=0.0,<br>transcription_options=None)</span>
+<span>(</span><span>localizer,<br>*,<br>device='micarrayx_capture',<br>sample_width=2,<br>chunk_size=1024,<br>queue_size=64,<br>client_queue_size=32,<br>capture_factory=None,<br>gsc_enabled=True,<br>gsc_mode='ds',<br>gsc_win_size=50,<br>gsc_step=10,<br>tracker_max_diff=10.0,<br>tracker_min_interval=1.0,<br>input_gain_db=0.0,<br>transcription_options=None,<br>audio_output='gsc',<br>gsc_adapt='target_absent',<br>local_asr=None)</span>
 </code></dt>
 <dd>
 <details class="source">
@@ -633,7 +686,10 @@ before writing the output to stderr.</p></div>
                  chunk_size=1024, queue_size=64, client_queue_size=32, capture_factory=None,
                  gsc_enabled=True, gsc_mode=&#34;ds&#34;, gsc_win_size=50, gsc_step=10,
                  tracker_max_diff=10., tracker_min_interval=1., input_gain_db=0.,
-                 transcription_options=None):
+                 transcription_options=None, audio_output=&#34;gsc&#34;, gsc_adapt=&#34;target_absent&#34;,
+                 local_asr=None):
+        if audio_output not in (&#34;ds&#34;, &#34;gsc&#34;):
+            raise ValueError(&#34;audio_output must be ds or gsc&#34;)
         if not isinstance(client_queue_size, int) or client_queue_size &lt; 1:
             raise ValueError(&#34;client_queue_size must be a positive integer&#34;)
         self.input_gain_db = validate_input_gain(input_gain_db)
@@ -643,7 +699,7 @@ before writing the output to stderr.</p></div>
             localizer.tf_config, max_sources=localizer.src_num, mode=gsc_mode,
             sample_rate=localizer.sample_rate, fft_len=localizer.fft_len,
             stft_step=localizer.stft_step, filter_win_size=gsc_win_size,
-            filter_step=gsc_step) if gsc_enabled else None)
+            filter_step=gsc_step, adapt=gsc_adapt, output=audio_output) if gsc_enabled else None)
         self.capture_options = dict(device=device, channels=localizer.channels,
                                     sample_rate=localizer.sample_rate, sample_width=sample_width,
                                     chunk_size=chunk_size, queue_size=queue_size)
@@ -653,8 +709,15 @@ before writing the output to stderr.</p></div>
         self.source_history = SourceHistory(self.stream_id)
         self._lock = threading.RLock()
         self._processing_lock = threading.RLock()
+        # local_asr: LocalASRProcess options (port, extra_args, root, ...), or a ready instance.
+        # The transcriber switches between OpenAI and that server at runtime.
+        if isinstance(local_asr, dict) or local_asr is None:
+            local_asr = LocalASRProcess(**(local_asr or {}))
+        local_asr.on_change = self._local_asr_changed
+        self.local_asr = local_asr
         self.transcriber = SourceTranscriber(self.stream_id, self._publish, self._lock,
-                                             enabled=gsc_enabled, **(transcription_options or {}))
+                                             enabled=gsc_enabled, local=local_asr,
+                                             **(transcription_options or {}))
         self._subscribers = set()
         self._thread = None
         self.stopping = threading.Event()
@@ -699,7 +762,8 @@ before writing the output to stderr.</p></div>
             &#34;tracker&#34;: {&#34;max_diff_deg&#34;: self.tracker.max_diff,
                         &#34;min_interval_seconds&#34;: self.tracker.min_interval,
                         &#34;angular_distance&#34;: &#34;3d&#34;, &#34;silence_basis&#34;: &#34;missing_localization&#34;},
-            &#34;gsc&#34;: {&#34;enabled&#34;: bool(gsc_enabled), &#34;mode&#34;: gsc_mode,
+            &#34;gsc&#34;: {&#34;enabled&#34;: bool(gsc_enabled), &#34;mode&#34;: gsc_mode, &#34;output&#34;: audio_output,
+                    &#34;adapt&#34;: gsc_adapt,
                     &#34;filter_win_size&#34;: gsc_win_size, &#34;filter_step&#34;: gsc_step,
                     &#34;encoding&#34;: &#34;pcm_s16le&#34;, &#34;channels&#34;: 1,
                     &#34;latency_samples&#34;: self.enhancer.latency_samples if self.enhancer else 0,
@@ -718,10 +782,73 @@ before writing the output to stderr.</p></div>
             if self.source_history.finish(reason=reason):
                 self._publish(&#34;source_history&#34;, self.source_history.snapshot())
 
+    def _transcription_targets(self):
+        if not self.enhancer:
+            return []
+        return [{**target, &#34;sample_rate&#34;: self.localizer.sample_rate} for target in self.enhancer.targets]
+
+    def _local_asr_changed(self, status):
+        # Called from the local ASR manager&#39;s thread (and from set_engine): the same
+        # lock order as update_transcription, processing lock before the publication lock.
+        with self._processing_lock:
+            self.transcriber.local_changed(status, self._transcription_targets())
+            self._refresh_transcription_config()
+
+    def _refresh_transcription_config(self):
+        # Viewers read availability/reason from config, so a change is published like a
+        # parameter change (the engine and the local server&#39;s state live there too).
+        with self._lock:
+            capability = self.transcriber.capability()
+            if capability != self.config.get(&#34;transcription&#34;):
+                self.config = {**self.config, &#34;transcription&#34;: capability}
+                self._publish(&#34;config&#34;, self.config)
+
     def update_transcription(self, changes):
-        &#34;&#34;&#34;Enable/disable a live source&#39;s transcription, shared by all viewers.&#34;&#34;&#34;
+        &#34;&#34;&#34;Enable/disable a live source&#39;s transcription, or transcribe-all, shared by all viewers.
+
+        {stream_id, audio_stream_id, enabled} controls one source;
+        {stream_id, auto_all} transcribes every localized source while true.
+        {stream_id, language} changes the language (&#34;ja&#34;, &#34;en&#34;, ... or &#34;auto&#34;/null)
+        of the running sessions and of later ones, without reconnecting them.
+        {stream_id, engine?, local_backend?, local_host?, local_port?, restart?} switches between OpenAI (&#34;openai&#34;)
+        and the local ASR server (&#34;local&#34;, backend &#34;faster-whisper&#34; or &#34;qwen3-asr&#34;),
+        reconnecting the running sessions; restart=true reconnects (and restarts the
+        local server) without a change.
+        &#34;&#34;&#34;
+        engine_keys = {&#34;engine&#34;, &#34;local_backend&#34;, &#34;restart&#34;, &#34;local_host&#34;, &#34;local_port&#34;}
+        if (isinstance(changes, dict) and &#34;stream_id&#34; in changes and len(changes) &gt; 1
+                and set(changes) - {&#34;stream_id&#34;} &lt;= engine_keys):
+            if changes[&#34;stream_id&#34;] != self.stream_id:
+                raise ValueError(&#34;The audio server has restarted; reconnect before changing the engine&#34;)
+            restart = changes.get(&#34;restart&#34;, False)
+            if not isinstance(restart, bool):
+                raise ValueError(&#34;restart must be a boolean&#34;)
+            with self._processing_lock:
+                snapshot = self.transcriber.set_engine(changes.get(&#34;engine&#34;), changes.get(&#34;local_backend&#34;),
+                                                       restart=restart, targets=self._transcription_targets(),
+                                                       local_host=changes.get(&#34;local_host&#34;),
+                                                       local_port=changes.get(&#34;local_port&#34;))
+                self._refresh_transcription_config()
+                return snapshot
+        if isinstance(changes, dict) and set(changes) == {&#34;stream_id&#34;, &#34;language&#34;}:
+            if changes[&#34;stream_id&#34;] != self.stream_id:
+                raise ValueError(&#34;The audio server has restarted; reconnect before changing the language&#34;)
+            with self._processing_lock:
+                snapshot = self.transcriber.set_language(changes[&#34;language&#34;])
+                with self._lock:
+                    self.config = {**self.config, &#34;transcription&#34;: {
+                        **self.config[&#34;transcription&#34;], &#34;language&#34;: snapshot[&#34;language&#34;]}}
+                return snapshot
+        if isinstance(changes, dict) and set(changes) == {&#34;stream_id&#34;, &#34;auto_all&#34;}:
+            if changes[&#34;stream_id&#34;] != self.stream_id:
+                raise ValueError(&#34;The audio server has restarted; reconnect before enabling transcription&#34;)
+            if not isinstance(changes[&#34;auto_all&#34;], bool):
+                raise ValueError(&#34;auto_all must be a boolean&#34;)
+            with self._processing_lock:
+                return self.transcriber.set_auto_all(changes[&#34;auto_all&#34;], self._transcription_targets())
         if not isinstance(changes, dict) or set(changes) != {&#34;stream_id&#34;, &#34;audio_stream_id&#34;, &#34;enabled&#34;}:
-            raise ValueError(&#34;Supply stream_id, audio_stream_id and enabled&#34;)
+            raise ValueError(&#34;Supply stream_id, audio_stream_id and enabled (or stream_id and auto_all, &#34;
+                             &#34;or stream_id and language, or stream_id and engine/local_backend/restart)&#34;)
         if changes[&#34;stream_id&#34;] != self.stream_id:
             raise ValueError(&#34;The audio server has restarted; reconnect before enabling transcription&#34;)
         key, enabled = changes[&#34;audio_stream_id&#34;], changes[&#34;enabled&#34;]
@@ -851,8 +978,11 @@ before writing the output to stderr.</p></div>
                 raise RuntimeError(&#34;The audio service can only be started once&#34;)
             self._thread = threading.Thread(target=self._run, name=&#34;micarrayx-audio&#34;, daemon=True)
             self._thread.start()
+        if self.transcriber.engine == &#34;local&#34;:
+            self.local_asr.ensure(self.transcriber.local_backend)
 
     def _publish_audio(self, packets):
+        # Viewers and the transcriber receive the same signal (see --audio-output).
         for packet in packets:
             payload = {**packet, &#34;stream_id&#34;: self.stream_id, &#34;published_at&#34;: time.time(),
                        &#34;config_revision&#34;: self.config[&#34;config_revision&#34;]}
@@ -905,6 +1035,8 @@ before writing the output to stderr.</p></div>
                 offset = end
                 ended, initial_audio = self.enhancer.set_targets(tracked)
                 self._publish_audio(ended)
+                # Before initial_audio: a new source&#39;s pre-roll then reaches its transcriber.
+                self.transcriber.auto_select(self._transcription_targets())
             gsc_ms = (time.perf_counter() - gsc_started) * 1000
             with self._lock:
                 if self.source_history.update(tracked, self.enhancer.targets if self.enhancer else []):
@@ -930,6 +1062,7 @@ before writing the output to stderr.</p></div>
     def stop(self):
         self.stopping.set()
         self.transcriber.finish()
+        self.local_asr.stop()
         if self._thread is not None:
             self._thread.join(timeout=10)
             if self._thread.is_alive():
@@ -987,7 +1120,9 @@ capture_factory is injectable for tests and alternate streaming inputs.</p></div
         if self._thread is not None:
             raise RuntimeError(&#34;The audio service can only be started once&#34;)
         self._thread = threading.Thread(target=self._run, name=&#34;micarrayx-audio&#34;, daemon=True)
-        self._thread.start()</code></pre>
+        self._thread.start()
+    if self.transcriber.engine == &#34;local&#34;:
+        self.local_asr.ensure(self.transcriber.local_backend)</code></pre>
 </details>
 <div class="desc"></div>
 </dd>
@@ -1018,6 +1153,7 @@ capture_factory is injectable for tests and alternate streaming inputs.</p></div
 <pre><code class="python">def stop(self):
     self.stopping.set()
     self.transcriber.finish()
+    self.local_asr.stop()
     if self._thread is not None:
         self._thread.join(timeout=10)
         if self._thread.is_alive():
@@ -1147,9 +1283,51 @@ processing first, publication second; HTTP status reads remain cheap.</p></div>
 <span>Expand source code</span>
 </summary>
 <pre><code class="python">def update_transcription(self, changes):
-    &#34;&#34;&#34;Enable/disable a live source&#39;s transcription, shared by all viewers.&#34;&#34;&#34;
+    &#34;&#34;&#34;Enable/disable a live source&#39;s transcription, or transcribe-all, shared by all viewers.
+
+    {stream_id, audio_stream_id, enabled} controls one source;
+    {stream_id, auto_all} transcribes every localized source while true.
+    {stream_id, language} changes the language (&#34;ja&#34;, &#34;en&#34;, ... or &#34;auto&#34;/null)
+    of the running sessions and of later ones, without reconnecting them.
+    {stream_id, engine?, local_backend?, local_host?, local_port?, restart?} switches between OpenAI (&#34;openai&#34;)
+    and the local ASR server (&#34;local&#34;, backend &#34;faster-whisper&#34; or &#34;qwen3-asr&#34;),
+    reconnecting the running sessions; restart=true reconnects (and restarts the
+    local server) without a change.
+    &#34;&#34;&#34;
+    engine_keys = {&#34;engine&#34;, &#34;local_backend&#34;, &#34;restart&#34;, &#34;local_host&#34;, &#34;local_port&#34;}
+    if (isinstance(changes, dict) and &#34;stream_id&#34; in changes and len(changes) &gt; 1
+            and set(changes) - {&#34;stream_id&#34;} &lt;= engine_keys):
+        if changes[&#34;stream_id&#34;] != self.stream_id:
+            raise ValueError(&#34;The audio server has restarted; reconnect before changing the engine&#34;)
+        restart = changes.get(&#34;restart&#34;, False)
+        if not isinstance(restart, bool):
+            raise ValueError(&#34;restart must be a boolean&#34;)
+        with self._processing_lock:
+            snapshot = self.transcriber.set_engine(changes.get(&#34;engine&#34;), changes.get(&#34;local_backend&#34;),
+                                                   restart=restart, targets=self._transcription_targets(),
+                                                   local_host=changes.get(&#34;local_host&#34;),
+                                                   local_port=changes.get(&#34;local_port&#34;))
+            self._refresh_transcription_config()
+            return snapshot
+    if isinstance(changes, dict) and set(changes) == {&#34;stream_id&#34;, &#34;language&#34;}:
+        if changes[&#34;stream_id&#34;] != self.stream_id:
+            raise ValueError(&#34;The audio server has restarted; reconnect before changing the language&#34;)
+        with self._processing_lock:
+            snapshot = self.transcriber.set_language(changes[&#34;language&#34;])
+            with self._lock:
+                self.config = {**self.config, &#34;transcription&#34;: {
+                    **self.config[&#34;transcription&#34;], &#34;language&#34;: snapshot[&#34;language&#34;]}}
+            return snapshot
+    if isinstance(changes, dict) and set(changes) == {&#34;stream_id&#34;, &#34;auto_all&#34;}:
+        if changes[&#34;stream_id&#34;] != self.stream_id:
+            raise ValueError(&#34;The audio server has restarted; reconnect before enabling transcription&#34;)
+        if not isinstance(changes[&#34;auto_all&#34;], bool):
+            raise ValueError(&#34;auto_all must be a boolean&#34;)
+        with self._processing_lock:
+            return self.transcriber.set_auto_all(changes[&#34;auto_all&#34;], self._transcription_targets())
     if not isinstance(changes, dict) or set(changes) != {&#34;stream_id&#34;, &#34;audio_stream_id&#34;, &#34;enabled&#34;}:
-        raise ValueError(&#34;Supply stream_id, audio_stream_id and enabled&#34;)
+        raise ValueError(&#34;Supply stream_id, audio_stream_id and enabled (or stream_id and auto_all, &#34;
+                         &#34;or stream_id and language, or stream_id and engine/local_backend/restart)&#34;)
     if changes[&#34;stream_id&#34;] != self.stream_id:
         raise ValueError(&#34;The audio server has restarted; reconnect before enabling transcription&#34;)
     key, enabled = changes[&#34;audio_stream_id&#34;], changes[&#34;enabled&#34;]
@@ -1166,7 +1344,15 @@ processing first, publication second; HTTP status reads remain cheap.</p></div>
             target = {**target, &#34;sample_rate&#34;: self.localizer.sample_rate}
         return self.transcriber.select(key, enabled, target)</code></pre>
 </details>
-<div class="desc"><p>Enable/disable a live source's transcription, shared by all viewers.</p></div>
+<div class="desc"><p>Enable/disable a live source's transcription, or transcribe-all, shared by all viewers.</p>
+<p>{stream_id, audio_stream_id, enabled} controls one source;
+{stream_id, auto_all} transcribes every localized source while true.
+{stream_id, language} changes the language ("ja", "en", &hellip; or "auto"/null)
+of the running sessions and of later ones, without reconnecting them.
+{stream_id, engine?, local_backend?, local_host?, local_port?, restart?} switches between OpenAI ("openai")
+and the local ASR server ("local", backend "faster-whisper" or "qwen3-asr"),
+reconnecting the running sessions; restart=true reconnects (and restarts the
+local server) without a change.</p></div>
 </dd>
 </dl>
 </dd>
