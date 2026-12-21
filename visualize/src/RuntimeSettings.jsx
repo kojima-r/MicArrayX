@@ -36,7 +36,27 @@ function validate(values, config) {
   return null;
 }
 
-export default function RuntimeSettings({ config, baseUrl, onApplied }) {
+// 条件（閾値・探索方位・想定音源数・追跡）を満たして定位された音源を、すべて書き起こす。
+// サーバー側の状態なので、画面を閉じても新しく定位した音源の書き起こしを始め続ける。
+function TranscribeAll({ config, transcription }) {
+  if (!transcription) return null;
+  const available = config?.transcription?.available;
+  const pending = transcription.autoAllPending;
+  const checked = pending ? pending.enabled : transcription.autoAll;
+  const disabled = Boolean(pending) || (!checked && (!available || !transcription.connected));
+  return <div className="transcribe-all">
+    <label htmlFor="transcribe-all"><input id="transcribe-all" type="checkbox" checked={checked} disabled={disabled}
+      aria-label="定位した音源をすべてテキスト化" onChange={event => transcription.setAutoAll(event.target.checked)} />
+      <span>定位した音源をすべてテキスト化<small>transcribe-all</small></span></label>
+    <span className="muted" aria-live="polite">{pending ? '変更中…' : checked ? 'ON' : 'OFF'}</span>
+    {transcription.autoAllError && <p className="audio-error transcript-message" role="alert">{transcription.autoAllError}</p>}
+    {!available && config && <p className="transcript-message">{config.transcription?.reason || 'このサーバーは書き起こしに対応していません。'}</p>}
+    <p className="parameter-note">ONの間は、上の条件を満たして定位された音源をすべて書き起こします（同時8音源まで）。
+      各音源の「テキスト化」を外した音源は再開しません。OFFにすると、この設定で始めた書き起こしだけを止めます。</p>
+  </div>;
+}
+
+export default function RuntimeSettings({ config, baseUrl, onApplied, transcription }) {
   const supported = Boolean(config?.parameters);
   const [draft, setDraft] = useState(() => Object.fromEntries(fields.map(({ key }) => [key, String(config?.parameters?.[key] ?? '')])));
   const [phase, setPhase] = useState('idle');
@@ -127,6 +147,7 @@ export default function RuntimeSettings({ config, baseUrl, onApplied }) {
           step={field.step ?? 'any'} value={draft[field.key]} onChange={event => change(field.key, event.target.value)} />
           <span>{field.unit}</span></div></label>)}
     </fieldset>
+    <TranscribeAll config={config} transcription={transcription} />
     {message && <div className="parameter-message" role="alert">{message}
       {phase === 'error' && <button type="button" className="button-secondary" onClick={() => schedule(true)}>再試行</button>}</div>}
     <p className="parameter-note">{supported ? '入力後、自動で反映します。設定は接続中のすべての画面で共有されます。'

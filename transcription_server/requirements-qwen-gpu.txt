@@ -1,0 +1,7 @@
+# CUDA 12.4 works with the driver used on this Linux machine.
+--extra-index-url https://download.pytorch.org/whl/cu124
+-r requirements-common.txt
+torch==2.6.0+cu124
+torchaudio==2.6.0+cu124
+torchvision==0.21.0+cu124
+qwen-asr==0.0.6

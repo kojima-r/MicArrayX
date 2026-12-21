@@ -45,6 +45,9 @@ class TranscriptionSession:
         self.max_pending_turns = max_pending_turns
         self.session_id = "sess_" + uuid.uuid4().hex
         self.configured = False
+        self.fixed_config = None
+        # None: the recognizer's own (--language) setting
+        self.language = None
         self.closed = False
         self.current = None
         self.previous_item_id = None
@@ -111,23 +114,40 @@ class TranscriptionSession:
             raise ProtocolError("unsupported_event", "This server supports session.update, append and commit")
 
     async def _configure(self, session):
-        if self.configured:
-            raise ProtocolError("session_already_configured", "Configure a new connection to change settings")
         try:
             audio = session["audio"]["input"]
             format_ = audio["format"]
             transcription = audio["transcription"]
+            language = transcription.get("language")
             valid = (session["type"] == "transcription" and format_["type"] == "audio/pcm"
                      and format_["rate"] == INPUT_RATE and audio.get("channels", 1) == 1
                      and transcription["model"] == MODEL_ALIAS
                      and transcription.get("delay", "low") == "low"
-                     and audio.get("turn_detection") is None)
-        except (KeyError, TypeError):
+                     and audio.get("turn_detection") is None
+                     and (language is None or isinstance(language, str)))
+        except (KeyError, TypeError, AttributeError):
             valid = False
         if not valid:
             raise ProtocolError("invalid_session", "Expected gpt-live-transcribe, PCM24k mono, delay=low and manual commits")
-        self.configured = True
+        # The language is the only setting that may change on an open connection:
+        # micarrayx resends session.update when the user switches it, as with OpenAI.
+        fixed = json.loads(json.dumps(session))
+        fixed["audio"]["input"]["transcription"].pop("language", None)
+        if self.configured and fixed != self.fixed_config:
+            raise ProtocolError("session_already_configured", "Configure a new connection to change settings")
+        normalize = getattr(self.scheduler.recognizer, "normalize_language", None)
+        try:
+            # None (omitted) falls back to the server's --language.
+            self.language = normalize(language) if normalize and language else language
+        except ValueError as exc:
+            raise ProtocolError("invalid_language", str(exc)) from exc
+        if self.configured:
+            LOGGER.info("ASR session language: session=%s language=%s", self.session_id, language or "server default")
+        self.configured, self.fixed_config = True, fixed
         await self.send("session.updated", session={**session, "id": self.session_id})
+
+    def _options(self):
+        return {"language": self.language} if self.language else {}
 
     def _append(self, encoded):
         try:
@@ -179,7 +199,7 @@ class TranscriptionSession:
                 continue
             turn.last_requested = turn.output_samples
             try:
-                self.partial_future = self.scheduler.submit(self, turn.snapshot(), final=False)
+                self.partial_future = self.scheduler.submit(self, turn.snapshot(), final=False, **self._options())
                 hypothesis = await self.partial_future
             except asyncio.CancelledError:
                 if self.closed:
@@ -206,7 +226,7 @@ class TranscriptionSession:
 
     async def _finalize(self, turn):
         try:
-            text = await self.scheduler.submit(self, turn.snapshot(), final=True)
+            text = await self.scheduler.submit(self, turn.snapshot(), final=True, **self._options())
             await self.send(TRANSCRIPT_EVENT + "completed", item_id=turn.item_id,
                             content_index=0, transcript=text)
             LOGGER.debug("ASR final transcript: session=%s item=%s text=%s",

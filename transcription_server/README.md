@@ -16,10 +16,13 @@ sh transcription_server/run.sh --device cuda --compute-type float16
 
 # CPUで使用する場合
 sh transcription_server/setup.sh
-sh transcription_server/run.sh --model small --device cpu --compute-type int8
+sh transcription_server/run.sh --device cpu --compute-type int8
 ```
 
-既定モデルは`turbo`です。最初の起動でモデルをHugging Faceからダウンロードし、
+`--model`を省略した場合の既定モデルは、実際に使うデバイスで決まります。
+GPUでは`turbo`、CPUでは`small`です（`--device auto`でGPUが見えない場合もCPU扱い）。
+選んだモデルは起動ログ（`faster-whisper model not specified; using small on cpu`）と`/health`に出ます。
+CPUでも別のモデルを使う場合は`--model turbo`などと明示してください。最初の起動でモデルをHugging Faceからダウンロードし、
 モデル読み込み・ウォームアップ完了後にポート8765で待ち受けます。
 `Local transcription ready:`が表示されてからMUSICサーバーを起動してください。
 GPU用起動スクリプトは、pipで導入したcuBLAS/cuDNNの共有ライブラリーの位置を設定します。
@@ -44,25 +47,35 @@ sh transcription_server/run.sh --device cuda --local-files-only
 ## Qwen3-ASRを使用する
 
 ```sh
-sh transcription_server/setup.sh --qwen
+sh transcription_server/setup.sh --qwen        # CPU版PyTorch（CUDAなし）
+sh transcription_server/setup.sh --qwen --gpu  # CUDA 12.4版PyTorch
 sh transcription_server/run.sh --backend qwen3-asr --verbose
 
 # 日本語に固定する場合
 sh transcription_server/run.sh --backend qwen3-asr --language ja --verbose
 
-# 軽量モデルを選ぶ場合
-sh transcription_server/run.sh --backend qwen3-asr --model Qwen/Qwen3-ASR-0.6B
+# モデルを明示する場合（省略時はGPUで1.7B、CPUで0.6B）
+sh transcription_server/run.sh --backend qwen3-asr --model Qwen/Qwen3-ASR-1.7B
 ```
 
 `--backend qwen3-asr`を指定すると、専用の`.venv-qwen`を自動選択します。
-既定モデルは`Qwen/Qwen3-ASR-1.7B`、GPUでの既定精度はbfloat16です。
+`--model`を省略した場合の既定モデルは、実際に使うデバイスで決まります。
+GPUでは`Qwen/Qwen3-ASR-1.7B`（既定精度bfloat16）、CPUでは`Qwen/Qwen3-ASR-0.6B`（float32）です。
+`--device auto`でCUDAが使えない場合もCPU扱いで0.6Bになり、選んだモデルは起動ログに出ます。
+CPUでも1.7Bを使いたい場合は`--model Qwen/Qwen3-ASR-1.7B`を明示してください。
 `--device-index`でGPU番号、`--compute-type`でfloat16/bfloat16/float32、
 `--max-new-tokens`で出力トークン数の上限（既定512）を指定できます。
 `--language`は`auto`、`ja`、`en`などのコードと`Japanese`、`English`などの名前を受け付けます。
 CPUでは`--device cpu --compute-type float32`を使います。int8はこのバックエンドでは使用しません。
 
-この環境のドライバーに合わせ、Qwen用の依存にはPyTorch 2.6.0/CUDA 12.4、
-qwen-asr 0.0.6を使用します。faster-whisperの環境と分けてインストールします。
+Qwen用の依存はqwen-asr 0.0.6とPyTorch 2.6.0です。`--qwen`だけならCPU版
+（`requirements-qwen.txt`、`torch==2.6.0+cpu`、NVIDIAのライブラリは入りません）、
+`--qwen --gpu`ならCUDA 12.4版（`requirements-qwen-gpu.txt`）を`.venv-qwen`へ入れます。
+同じ`.venv-qwen`に対して切り替えて実行すると、torch類は指定した版へ入れ替わります。
+CPU版では`--device auto`が自動的にCPUを選び、精度はfloat32になります。
+faster-whisperの環境とは分けてインストールします。
+`setup.sh`は、既存の仮想環境のPythonが起動しない場合（別のマシンで作った`.venv*`を
+コピーした場合など）、その環境を作り直します。
 `PYTHON`または`TRANSCRIPTION_PYTHON`を明示した場合は、そのPythonが優先されます。
 初回のモデル取得後は`--local-files-only`でオフライン起動できます。
 
@@ -73,30 +86,33 @@ Qwen公式のvLLM用ネイティブストリーミングAPIは使用しません
 
 ## 現在のクライアントから接続する
 
-`micarrayx/online/transcription.py`の定数を次のように変更し、MUSICサーバーを再起動します。
-
-```python
-REALTIME_URL = "ws://127.0.0.1:8765/v1/realtime?intent=transcription"
-```
-
-現クライアントはキーが空だと接続前に書き起こし機能を無効化するため、
-MUSICサーバーを起動するシェルに空でないダミー値を設定します。
+MUSICサーバーから起動するのが簡単です。`REALTIME_URL`の書き換えや、ダミーの`OPENAI_API_KEY`は不要になりました。
 
 ```sh
-export OPENAI_API_KEY=local
-sh 07run_online_music_server.sh --music-src-num 2
+# 起動時からローカル ASR を使う（MUSICサーバーがこのサーバーを起動・停止します）
+sh 07run_online_music_server.sh --music-src-num 2 --transcription-engine local --local-asr-backend qwen3-asr
 ```
+
+起動中の切り替えは`PATCH /api/transcription {"stream_id": …, "engine": "local", "local_backend": "faster-whisper"}`で、
+LabChatの接続先パネル（「書き起こし（MicArrayX）」）からも行えます。
+詳しくは[逐次定位のREADME](../micarrayx/online/README.md)の「書き起こしの接続先」を参照してください。
+このサーバーを手動で起動しておいた場合は、バックエンドが一致すればそれをそのまま使います。
 
 別のターミナルで`sh visualize/run.sh`と`sh 07play_wav2.sh`を起動し、
 Reactの音源カードで「テキスト化」を有効にします。
 `MODEL = "gpt-live-transcribe"`はそのまま使用します。
 ローカルサーバーがこのモデル名を互換用の名前として受け付け、実際には`--model`で選んだモデルを使います。
 
-既定の待受は`127.0.0.1`です。ASRを別PCへ置く場合は`--host 0.0.0.0`で起動し、
-`REALTIME_URL`のホストをASRのPCのIPへ変更してください。
+書き起こしの言語は接続ごとに`session.update`の`transcription.language`で指定でき、
+同じ接続のまま`session.update`を送り直すと言語だけ変更できます（OpenAIと同じ動作。他の設定の変更は新しい接続が必要です）。
+指定しなければ`--language`の値を使います。faster-whisperはWhisperの言語コード、Qwen3-ASRはコードか言語名を受け付け、
+対応しない言語は`invalid_language`エラーになります。
+
+既定の待受は`127.0.0.1`です。ASRを別PCへ置く場合は、そのPCで`--host 0.0.0.0`を付けて起動し、
+MUSICサーバーに`--local-asr-host <ASRのPCのIP>`を指定してください（別PCのサーバーは起動・停止しません）。
 ReactのブラウザーはASRへ直接接続せず、従来どおりMUSICサーバーから結果を受信します。
 既定ではBearerの値を検証しません。認証を有効にする場合はASR起動環境に
-`TRANSCRIPTION_SERVER_API_KEY`を設定し、MUSIC側の`OPENAI_API_KEY`に同じ値を設定します。
+`TRANSCRIPTION_SERVER_API_KEY`を設定し、MUSIC側にも同じ`TRANSCRIPTION_SERVER_API_KEY`を設定します。
 
 ## 互換範囲
 

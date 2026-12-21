@@ -2,7 +2,7 @@
 
 import asyncio
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import logging
 import time
 
@@ -11,22 +11,47 @@ import numpy as np
 LOGGER = logging.getLogger(__name__)
 
 
+# Default model when --model is not given.
+WHISPER_GPU_MODEL = "turbo"
+WHISPER_CPU_MODEL = "small"
+
+
 class FasterWhisperRecognizer:
     """Load once at startup; all calls are serialized by InferenceScheduler."""
 
-    def __init__(self, model="turbo", *, device="auto", device_index=0,
+    def __init__(self, model=None, *, device="auto", device_index=0,
                  compute_type="default", language=None, beam_size=1,
                  download_root=None, local_files_only=False, cpu_threads=4):
         from faster_whisper import WhisperModel
+        if model is None:
+            # turbo is too slow for live partials on CPU; the device decides the default,
+            # the same way CTranslate2 resolves device="auto" (CUDA if a GPU is visible).
+            import ctranslate2
+            on_gpu = device == "cuda" or (device == "auto" and ctranslate2.get_cuda_device_count() > 0)
+            model = WHISPER_GPU_MODEL if on_gpu else WHISPER_CPU_MODEL
+            LOGGER.info("faster-whisper model not specified; using %s on %s", model, "cuda" if on_gpu else "cpu")
         self.model = WhisperModel(model, device=device, device_index=device_index,
                                   compute_type=compute_type, download_root=download_root,
                                   local_files_only=local_files_only, cpu_threads=cpu_threads)
         self.language, self.beam_size = language, beam_size
         self.name = f"faster-whisper/{model}"
 
-    def transcribe(self, audio):
+    @staticmethod
+    def normalize_language(language):
+        """Accept a Whisper language code (ja, en, ...); raise ValueError otherwise."""
+        code = language.strip().lower()
+        try:
+            from faster_whisper.tokenizer import _LANGUAGE_CODES
+        except ImportError:
+            _LANGUAGE_CODES = None
+        if (_LANGUAGE_CODES is not None and code not in _LANGUAGE_CODES) or not code.isalpha():
+            raise ValueError(f"Unsupported Whisper language: {language}")
+        return code
+
+    def transcribe(self, audio, language=None):
+        """language overrides --language for this request (a session's own setting)."""
         segments, _ = self.model.transcribe(
-            audio, language=self.language, beam_size=self.beam_size,
+            audio, language=language or self.language, beam_size=self.beam_size,
             temperature=0, condition_on_previous_text=False,
             without_timestamps=True, vad_filter=False)
         # Inference is lazy: consume the generator inside the inference worker.
@@ -74,6 +99,7 @@ class InferenceJob:
     future: asyncio.Future
     final: bool
     queued_at: float
+    options: dict = field(default_factory=dict)
 
 
 class InferenceScheduler:
@@ -96,7 +122,8 @@ class InferenceScheduler:
     def start(self):
         self.task = asyncio.create_task(self._run())
 
-    def submit(self, owner, audio, *, final):
+    def submit(self, owner, audio, *, final, **options):
+        """options (e.g. language) are passed to recognizer.transcribe for this job only."""
         for queue in (self.finals, self.partials):
             # Release canceled snapshots even while the GPU is still busy.
             retained = [job for job in queue if not job.future.done()]
@@ -105,7 +132,7 @@ class InferenceScheduler:
         if self.closed or len(self.finals) + len(self.partials) >= self.max_queue:
             raise ServerBusy("The local ASR inference queue is full")
         future = asyncio.get_running_loop().create_future()
-        job = InferenceJob(owner, audio, future, final, time.monotonic())
+        job = InferenceJob(owner, audio, future, final, time.monotonic(), options)
         (self.finals if final else self.partials).append(job)
         self.ready.set()
         return future
@@ -132,7 +159,7 @@ class InferenceScheduler:
                 continue
             started = time.monotonic()
             try:
-                text = await asyncio.to_thread(self.recognizer.transcribe, job.audio)
+                text = await asyncio.to_thread(self.recognizer.transcribe, job.audio, **job.options)
                 if not isinstance(text, str):
                     raise TypeError("ASR recognizer must return a string")
             except Exception as exc:

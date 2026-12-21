@@ -191,3 +191,146 @@ def test_online_gsc_command_stop_file_drains_received_blocks(monkeypatch, tmp_pa
     actual = mx.read_mch_wave(output)
     assert actual["nframes"] == 1024
     assert_allclose(actual["wav"], .1 * 32768, atol=1)
+
+
+def offline_ds_beam(signal, config):
+    """The fixed DS beam (GSCFilter before any fit) through the offline STFT."""
+    spec = mx.stft_mch(signal, np.hamming(32), 8)
+    core = GSCFilter(config, theta=90, mode="ds")
+    return mx.istft_mch(core.apply(spec), np.hamming(32), 8)[:, :signal.shape[1]][0]
+
+
+@pytest.mark.parametrize("mode", ["ds", "mv"])
+@pytest.mark.parametrize("chunk", [1, 37, 1024])
+@pytest.mark.parametrize("length", [0, 7, 391])
+def test_take_beam_is_the_fixed_ds_beam_sample_aligned_with_the_output(small_tf, rng, mode, chunk, length):
+    signal = rng.normal(0, .1, size=(2, length))
+    online = OnlineGSC(small_tf, theta=90, mode=mode, stft_step=8, filter_win_size=5, filter_step=2)
+    outputs, beams = [], []
+    for start in range(0, length, chunk):
+        outputs.append(online.process(signal[:, start:start + chunk]))
+        beams.append(online.take_beam())
+        assert beams[-1].shape[0] == outputs[-1].shape[1]
+    outputs.append(online.flush())
+    beams.append(online.take_beam())
+    assert beams[-1].shape[0] == outputs[-1].shape[1]
+    beam = np.concatenate(beams)
+    assert beam.shape == (length,)
+    if length:
+        assert_allclose(beam, offline_ds_beam(signal, small_tf), atol=1e-9)
+    assert online.take_beam().shape == (0,)
+
+
+def test_fixed_beam_keeps_a_target_that_the_adaptive_canceller_removes(small_tf, rng):
+    # Same phase, unequal amplitude across mics: the phase-only blocking matrix
+    # lets the target leak into the noise reference, which is how the real
+    # TAMAGO transfer function lost the speaker after the first fit.
+    config = deepcopy(small_tf)
+    config["tf"][9]["mat"] = np.array([[1] * 17, [-.4] * 17], complex)
+    speech = rng.normal(0, .1, 4000)
+    signal = np.stack([speech, -.4 * speech])
+    online = OnlineGSC(config, theta=90, mode="ds", stft_step=8, filter_win_size=50, filter_step=10)
+    gsc = np.concatenate([online.process(signal), online.flush()], axis=1)[0]
+    tail = slice(2000, 4000)  # long after the first fit
+    level = lambda x: 10 * np.log10(np.mean(x[tail] ** 2) / np.mean(speech[tail] ** 2))
+    online2 = OnlineGSC(config, theta=90, mode="ds", stft_step=8, filter_win_size=50, filter_step=10)
+    online2.process(signal)
+    beam = np.concatenate([online2.take_beam(), (online2.flush(), online2.take_beam())[1]])
+    assert level(gsc) < -20          # the speaker is cancelled
+    assert level(beam) > -6          # the fixed beam still carries it
+
+
+def _leaky_tf(small_tf):
+    # Same phase, unequal amplitude: the target leaks into the phase-only
+    # blocking matrix's references (how TAMAGO lost the speaker live).
+    config = deepcopy(small_tf)
+    config["tf"][9]["mat"] = np.array([[1] * 17, [-.4] * 17], complex)
+    return config
+
+
+def _run(online, signal, labels, segment):
+    """Feed fixed-size segments, labelling each as target present or absent."""
+    out = []
+    for index, present in enumerate(labels):
+        out.append(online.process(signal[:, index * segment:(index + 1) * segment]))
+        online.end_segment(present)
+    return np.concatenate(out, axis=1)[0]
+
+
+def test_target_absent_never_trains_on_frames_marked_present(small_tf, rng):
+    online = OnlineGSC(_leaky_tf(small_tf), theta=90, stft_step=8, filter_win_size=20,
+                       filter_step=2, adapt="target_absent")
+    speech = rng.normal(0, .1, 3200)
+    _run(online, np.stack([speech, -.4 * speech]), [True] * 8, 400)
+    assert online.updates == 0 and not online.filter.fitted
+    assert len(online._noise) == 0
+
+
+def test_target_absent_needs_two_absent_results_before_training(small_tf, rng):
+    online = OnlineGSC(small_tf, theta=90, stft_step=8, filter_win_size=20, filter_step=2,
+                       adapt="target_absent")
+    noise = rng.normal(0, .1, size=(2, 1600))
+    _run(online, noise, [False], 400)
+    assert online.updates == 0                    # one absent label: still unconfirmed
+    _run(online, noise[:, 400:], [True], 400)    # the next result saw the target
+    assert online.updates == 0 and len(online._noise) == 0
+    _run(online, noise[:, 800:], [False, False], 400)
+    assert online.updates == 1 and online.filter.fitted
+
+
+def test_target_absent_keeps_a_speaker_that_always_cancels(small_tf, rng):
+    config = _leaky_tf(small_tf)
+    noise = np.stack([rng.normal(0, .02, 8000), rng.normal(0, .02, 8000)])
+    speech = np.zeros(8000)
+    speech[4000:] = rng.normal(0, .1, 4000)
+    signal = np.stack([speech, -.4 * speech]) + noise
+    labels = [False] * 10 + [True] * 10
+    tail = slice(6000, 8000)
+    level = lambda out: 10 * np.log10(np.mean(out[tail] ** 2) / np.mean(speech[tail] ** 2))
+    always = OnlineGSC(config, theta=90, stft_step=8, filter_win_size=50, filter_step=10)
+    gated = OnlineGSC(config, theta=90, stft_step=8, filter_win_size=50, filter_step=10,
+                      adapt="target_absent")
+    lost, kept = level(_run(always, signal, labels, 400)), level(_run(gated, signal, labels, 400))
+    assert lost < -8                              # measured -9.7 dB
+    fixed_beam = 20 * np.log10((1 + .4) / 2)      # -3.1 dB: the DS beam's own gain here
+    assert kept > fixed_beam - 1                  # measured -2.9 dB: nothing of the speaker cancelled
+    assert gated.filter.fitted                    # it did learn, from the noise
+
+
+def test_energy_guard_treats_a_loud_unlabelled_segment_as_present(small_tf, rng):
+    online = OnlineGSC(small_tf, theta=90, stft_step=8, filter_win_size=20, filter_step=2,
+                       adapt="target_absent")
+    quiet = rng.normal(0, .01, size=(2, 1200))
+    _run(online, quiet, [False] * 3, 400)
+    assert online.updates >= 1
+    updates = online.updates
+    talker = rng.normal(0, .3, 800)
+    loud = np.stack([talker, -talker])            # on-beam for direction 9, but labelled absent
+    _run(online, loud, [False, False], 400)
+    _run(online, quiet[:, :400], [False], 400)
+    assert online.updates == updates              # neither loud segment was committed
+
+
+@pytest.mark.parametrize("kwargs", [{"adapt": "sometimes"}, {"energy_guard_db": float("nan")}])
+def test_online_gsc_rejects_invalid_adaptation(small_tf, kwargs):
+    with pytest.raises(ValueError):
+        OnlineGSC(small_tf, theta=90, stft_step=8, filter_win_size=5, **kwargs)
+
+
+@pytest.mark.parametrize("adapt", ["always", "target_absent"])
+def test_compare_tool_resynthesis_reproduces_the_processor_output(small_tf, rng, adapt):
+    from types import SimpleNamespace
+    from micarrayx.online.compare_gsc import RecordingGSC, resynthesize
+    signal = rng.normal(0, .1, size=(2, 1600))
+    online = RecordingGSC(small_tf, theta=90, stft_step=8, filter_win_size=20, filter_step=3, adapt=adapt)
+    output = []
+    for start in range(0, 1600, 200):
+        output.append(online.process(signal[:, start:start + 200])[0])
+        online.end_segment(start >= 800)
+    output = np.concatenate(output)
+    assert online.updates > 0
+    for use_fixed, expected in ((False, output), (True, online.take_beam())):
+        actual, covered = resynthesize(SimpleNamespace(n=1600), [(online, 0)], signal, use_fixed, 32, 8)
+        assert_allclose(actual[:len(expected)][covered[:len(expected)]],
+                        expected[covered[:len(expected)]], atol=1e-12)
+        assert covered[:len(expected)].mean() > .95

@@ -1,7 +1,7 @@
-# CUDA 12.4 works with the driver used on this Linux machine.
---extra-index-url https://download.pytorch.org/whl/cu124
+# CPU-only PyTorch (no CUDA libraries). Use setup.sh --qwen --gpu for CUDA 12.4.
+--extra-index-url https://download.pytorch.org/whl/cpu
 -r requirements-common.txt
-torch==2.6.0+cu124
-torchaudio==2.6.0+cu124
-torchvision==0.21.0+cu124
+torch==2.6.0+cpu
+torchaudio==2.6.0+cpu
+torchvision==0.21.0+cpu
 qwen-asr==0.0.6

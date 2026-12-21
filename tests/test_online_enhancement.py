@@ -170,3 +170,79 @@ def test_invalid_retarget_does_not_discard_audio_or_learned_state(tf_config, rng
         processor.retarget(None)
     assert (processor.input_samples, processor.output_samples, processor.updates) == before
     np.testing.assert_array_equal(processor.filter.weights, weights)
+
+
+def test_ds_output_packets_carry_the_fixed_beam_and_its_levels(tf_config, rng):
+    import base64
+    from micarrayx.online import OnlineGSC
+    from micarrayx.online.enhancement import DirectionalGSCBank
+    from micarrayx.online.music import OnlineMUSIC
+    from micarrayx.online.tracker import SourceTracker
+    with pytest.raises(ValueError):
+        DirectionalGSCBank(tf_config, max_sources=1, output="raw", sample_rate=22050)
+    signal = rng.normal(0, .1, 1800)
+    block = np.stack([signal, -signal])
+    packets = {}
+    for output in ["gsc", "ds"]:
+        localizer = OnlineMUSIC(tf_config, sample_rate=22050, music_win_size=3, music_step=2)
+        tracker, bank = SourceTracker(), DirectionalGSCBank(tf_config, max_sources=2, output=output, sample_rate=22050,
+                                                            fft_len=localizer.fft_len, stft_step=localizer.stft_step)
+        out, offset = [], 0
+        for result in localizer.process(block):
+            out += bank.feed(block[:, offset:result.sample_end])
+            offset = result.sample_end
+            ended, started = bank.set_targets(tracker.process(result))
+            out += ended + started
+        out += bank.feed(block[:, offset:]) + bank.flush()
+        packets[output] = out
+    assert len(packets["ds"]) > 2
+    assert [p["sample_end"] for p in packets["ds"]] == [p["sample_end"] for p in packets["gsc"]]
+    assert all(p["output"] == "ds" for p in packets["ds"])
+    for p in packets["ds"]:
+        pcm = np.frombuffer(base64.b64decode(p["pcm_base64"]), "<i2")
+        assert pcm.size == p["sample_count"] == p["sample_end"] - p["sample_start"]
+        rms = np.sqrt(np.mean((pcm / 32768.) ** 2)) if pcm.size else 0
+        assert p["rms_dbfs"] == pytest.approx(20 * np.log10(max(rms, 1e-6)), abs=1e-6)
+
+
+def test_target_absent_seeds_a_new_stream_from_audio_away_from_its_direction(tf_config, rng):
+    enhancer = bank(tf_config, adapt="target_absent")
+    segments = [rng.normal(0, .1, size=(2, enhancer.history_samples)) for _ in range(5)]
+    for segment in segments[:-1]:
+        enhancer.feed(segment)
+        enhancer.set_targets(tracked(enhancer, [target(3)]))            # a talker at 0 deg
+    enhancer.feed(segments[-1])
+    enhancer.set_targets(tracked(enhancer, [target(3), target(9)]))     # a new one at 90 deg
+    new, old = enhancer._streams[9]["processor"], enhancer._streams[3]["processor"]
+    assert new.filter.fitted and not old.filter.fitted   # 3 was present in all of its own audio
+    # Only segments whose own and following results saw nothing near 90 deg: the
+    # newest two (the detection and the one before it) are never used.
+    usable = [frame for segment in segments[:-2] for frame in new.noise_frames(segment)]
+    np.testing.assert_allclose(np.stack(new._noise), np.stack(usable[-new.filter_win_size:]))
+
+
+def test_target_absent_does_not_seed_from_audio_near_its_direction(tf_config, rng):
+    enhancer = bank(tf_config, adapt="target_absent", seed_exclude_deg=100)
+    for _ in range(4):
+        enhancer.feed(rng.normal(0, .1, size=(2, enhancer.history_samples)))
+        enhancer.set_targets(tracked(enhancer, [target(3)]))
+    enhancer.feed(rng.normal(0, .1, size=(2, 1000)))
+    enhancer.set_targets(tracked(enhancer, [target(3), target(9)]))     # 90 deg is within 100 of 0
+    assert not enhancer._streams[9]["processor"].filter.fitted
+    assert len(enhancer._streams[9]["processor"]._noise) == 0
+
+
+def test_a_stream_is_present_while_anything_is_detected_near_it(tf_config, rng):
+    enhancer = bank(tf_config, adapt="target_absent", seed_exclude_deg=100)
+    enhancer.feed(rng.normal(0, .1, size=(2, 1000)))
+    enhancer.set_targets(tracked(enhancer, [target(9)]))
+    for _ in range(4):   # 9 undetected, but another ID keeps being detected near it
+        enhancer.feed(rng.normal(0, .1, size=(2, enhancer.history_samples)))
+        enhancer.set_targets(tracked(enhancer, [target(3)], retained=[target(3), {**target(9), "detected": False}]))
+    assert enhancer._streams[9]["processor"].updates == 0
+
+
+@pytest.mark.parametrize("value", [-1, 181, float("nan")])
+def test_bank_rejects_invalid_seed_exclusion(tf_config, value):
+    with pytest.raises(ValueError):
+        bank(tf_config, seed_exclude_deg=value)

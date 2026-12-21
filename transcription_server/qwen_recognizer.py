@@ -1,5 +1,6 @@
 """Qwen3-ASR Transformers adapter for the shared rolling transcription worker."""
 
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +11,13 @@ LANGUAGES = dict(zip(
      "Indonesian", "Italian", "Korean", "Russian", "Thai", "Vietnamese", "Japanese", "Turkish",
      "Hindi", "Malay", "Dutch", "Swedish", "Danish", "Finnish", "Polish", "Czech", "Filipino",
      "Persian", "Greek", "Romanian", "Hungarian", "Macedonian"]))
+
+
+LOGGER = logging.getLogger(__name__)
+# Default model when --model is not given. 1.7B is too slow for live partials on CPU,
+# so the device that was actually selected decides.
+QWEN_GPU_MODEL = "Qwen/Qwen3-ASR-1.7B"
+QWEN_CPU_MODEL = "Qwen/Qwen3-ASR-0.6B"
 
 
 def qwen_language(language):
@@ -28,7 +36,7 @@ class Qwen3ASRRecognizer:
     required: each request has its own complete 16 kHz audio snapshot.
     """
 
-    def __init__(self, model="Qwen/Qwen3-ASR-1.7B", *, device="auto", device_index=0,
+    def __init__(self, model=None, *, device="auto", device_index=0,
                  compute_type="default", language=None, download_root=None,
                  local_files_only=False, cpu_threads=4, max_new_tokens=512):
         self.language = qwen_language(language)
@@ -49,6 +57,9 @@ class Qwen3ASRRecognizer:
             if not torch.cuda.is_available() or device_index >= torch.cuda.device_count():
                 raise ValueError("The requested CUDA device is unavailable")
             selected_device = f"cuda:{device_index}"
+        if model is None:
+            model = QWEN_GPU_MODEL if selected_device.startswith("cuda") else QWEN_CPU_MODEL
+            LOGGER.info("Qwen3-ASR model not specified; using %s on %s", model, selected_device)
         if compute_type in {"default", "auto"}:
             compute_type = "bfloat16" if selected_device.startswith("cuda") else "float32"
         if selected_device == "cpu" and compute_type == "float16":
@@ -63,10 +74,16 @@ class Qwen3ASRRecognizer:
             attn_implementation="sdpa", max_inference_batch_size=1, max_new_tokens=max_new_tokens)
         self.name = f"qwen3-asr/{model}"
 
-    def transcribe(self, audio):
+    @staticmethod
+    def normalize_language(language):
+        """ja / Japanese -> Japanese; raise ValueError for an unsupported language."""
+        return qwen_language(language)
+
+    def transcribe(self, audio, language=None):
+        """language (already normalized) overrides --language for this request."""
         with self.torch.inference_mode():
             results = self.model.transcribe(audio=(np.asarray(audio, dtype=np.float32), 16000),
-                                            language=self.language)
+                                            language=language or self.language)
         if len(results) != 1 or not isinstance(results[0].text, str):
             raise RuntimeError("Qwen3-ASR returned an invalid transcription result")
         return results[0].text.strip()

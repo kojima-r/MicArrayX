@@ -16,7 +16,10 @@ if [ "${1:-}" = "--help" ]; then
     echo "Environment: PYTHON, TAMAGO_DEVICE_NAME (TAMAGO), TAMAGO_CHUNK_SIZE (256),"
     echo "             TAMAGO_SAMPLE_WIDTH (3 = 24-bit), TAMAGO_THRESH (8),"
     echo "             TAMAGO_MIN_FREQ (500), TAMAGO_MAX_FREQ (2800),"
-    echo "             TAMAGO_QUEUE_SIZE (256), OPENAI_API_KEY (optional transcription)"
+    echo "             TAMAGO_QUEUE_SIZE (256), TAMAGO_TRANSCRIPTION_GAIN_DB (30),"
+    echo "             TAMAGO_TRANSCRIPTION_THRESHOLD_DB (-55),"
+    echo "             TAMAGO_TRANSCRIPTION_DUMP_DIR (unset: no WAV; set to save each sent turn),"
+    echo "             OPENAI_API_KEY (optional transcription)"
     exec "$python_bin" -m micarrayx.online.server --help
 fi
 for argument in "$@"; do
@@ -53,8 +56,19 @@ EOF
 # Real TAMAGO recordings peak only ~2-4 dB above a ~4 dB MUSIC floor, and the
 # steering-vector match drops above 3 kHz (reflections/reverberation); search
 # 500-2800 Hz (HARK LocalizeMUSIC's defaults) with a low threshold.
+# The same low level reaches the transcriber: measured GSC output sat at -80 dBFS
+# (median) with peaks near -46, under the -45 dBFS transcription gate, so only
+# fragments of speech were sent. Boost the transcription copy only (MUSIC/GSC are
+# unchanged); tune with the "transcription turn ... rms=" log lines.
+# Even boosted, 「今日はいい天気ですね」 came out at -49.6 dBFS and was cut after
+# 「今日は」, so the TAMAGO gate starts at -55 dBFS (and, with the server's default
+# 10 dB hysteresis, continues down to -65). GSC audio only flows while MUSIC
+# detects a source, so a lower gate does not stream an empty room.
 exec "$python_bin" -m micarrayx.online.server "$tf" --device "$device_index" \
     --sample-width "${TAMAGO_SAMPLE_WIDTH:-3}" \
     --thresh "${TAMAGO_THRESH:-8}" \
     --min-freq "${TAMAGO_MIN_FREQ:-500}" --max-freq "${TAMAGO_MAX_FREQ:-2800}" \
-    --chunk-size "${TAMAGO_CHUNK_SIZE:-256}" --queue-size "${TAMAGO_QUEUE_SIZE:-256}" "$@"
+    --chunk-size "${TAMAGO_CHUNK_SIZE:-256}" --queue-size "${TAMAGO_QUEUE_SIZE:-256}" \
+    --transcription-gain-db "${TAMAGO_TRANSCRIPTION_GAIN_DB:-30}" \
+    --transcription-threshold-db "${TAMAGO_TRANSCRIPTION_THRESHOLD_DB:--55}" \
+    ${TAMAGO_TRANSCRIPTION_DUMP_DIR:+--transcription-dump-dir "$TAMAGO_TRANSCRIPTION_DUMP_DIR"} "$@"

@@ -481,3 +481,25 @@ def test_patch_rejects_malformed_json_and_wrong_content_type(tf_config):
             with pytest.raises(HTTPError) as error:
                 urlopen(request, timeout=3)
             assert error.value.code == status
+
+
+@pytest.mark.parametrize("adapt", ["target_absent", "always"])
+def test_service_reports_and_applies_gsc_adaptation(tf_config, rng, adapt):
+    service = make_service(tf_config, audio_output="gsc", gsc_adapt=adapt)
+    assert service.configuration()["gsc"]["adapt"] == adapt
+    assert service.enhancer.adapt == adapt
+    service._set_state("running")
+    signal = rng.normal(0, .1, 1800)
+    service._process_block(np.stack([signal, -signal]))
+    assert service.enhancer.targets
+    assert all(target["adapt"] == adapt for target in service.enhancer.targets)
+    service.stop()
+
+
+def test_service_defaults_to_target_absent_adaptation(tf_config):
+    service = make_service(tf_config)
+    assert service.configuration()["gsc"]["adapt"] == "target_absent"
+    assert service.configuration()["gsc"]["output"] == "gsc"
+    assert service.enhancer.output == "gsc"
+    with pytest.raises(ValueError):
+        make_service(tf_config, gsc_adapt="sometimes")

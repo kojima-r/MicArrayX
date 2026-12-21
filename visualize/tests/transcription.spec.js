@@ -90,3 +90,43 @@ test('keeps completed text visible after the enhanced source expires', async ({ 
   await expect(card(page, 1)).toBeVisible();
   await expect(toggle(page, 1)).not.toBeChecked();
 });
+
+test('transcribe-all in the settings panel transcribes every localized source and is shared', async ({ page, context }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const all = p => p.getByRole('checkbox', { name: '定位した音源をすべてテキスト化' });
+  await connect(page, 'transcribe-all');
+  await expect(all(page)).not.toBeChecked();
+  await toggle(page, 1).check();  // a source enabled by hand before the switch
+  await all(page).check();
+  await expect(toggle(page, 0)).toBeChecked();
+  await expect(card(page, 0).locator('.transcript-final').first()).toContainText('Apples and oranges.');
+  const peer = await context.newPage();
+  await connect(peer, 'transcribe-all');
+  await expect(all(peer)).toBeChecked();
+  await all(peer).uncheck();
+  await expect(all(page)).not.toBeChecked();
+  await expect(card(page, 0)).toContainText('書き起こし停止');
+  await expect(toggle(page, 1)).toBeChecked();  // the manual one keeps running
+  await peer.close();
+  expect(errors).toEqual([]);
+});
+
+test('transcribe-all is disabled with the reason when the server cannot transcribe', async ({ page }) => {
+  await connect(page, 'transcribe-no-key');
+  await expect(page.getByRole('checkbox', { name: '定位した音源をすべてテキスト化' })).toBeDisabled();
+  await expect(page.locator('.transcribe-all')).toContainText('OPENAI_API_KEY');
+});
+
+test('names the streamed signal and says it is the one being transcribed', async ({ page }) => {
+  await connect(page, 'transcribe-ds-out');
+  await expect(page.getByTestId('audio-output')).toContainText('遅延和ビーム');
+  await expect(page.getByTestId('audio-output')).toContainText('書き起こしと同じ音声');
+  await expect(page.locator('.enhanced-state').first()).not.toHaveText('学習中');
+});
+
+test('names the adaptive GSC and when it learns (the server default)', async ({ page }) => {
+  await connect(page, 'transcribe-two');
+  await expect(page.getByTestId('audio-output')).toContainText('GSC（DS・話者のいない区間で学習）');
+  await expect(page.getByTestId('audio-output')).toContainText('書き起こしと同じ音声');
+});

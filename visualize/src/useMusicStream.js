@@ -14,12 +14,18 @@ export function useMusicStream(baseUrl, connectionId, paused) {
   const [sourceHistory, setSourceHistory] = useState({ sources: [] });
   const [transcriptionPending, setTranscriptionPending] = useState({});
   const [transcriptionErrors, setTranscriptionErrors] = useState({});
+  // 「定位した音源をすべてテキスト化」の切り替え中/失敗。状態そのものはサーバーの
+  // transcription スナップショット（auto_all）が持ち、全画面で共有される。
+  const [autoAllPending, setAutoAllPending] = useState(null);
+  const [autoAllError, setAutoAllError] = useState(null);
   const [skipped, setSkipped] = useState(0);
   const [error, setError] = useState(null);
   const pausedRef = useRef(paused);
   const configConsumer = useRef(() => {});
   const transcriptionControl = useRef(async () => {});
+  const autoAllControl = useRef(async () => {});
   const selectTranscription = useCallback((id, enabled) => transcriptionControl.current(id, enabled), []);
+  const setTranscribeAll = useCallback(enabled => autoAllControl.current(enabled), []);
   const acceptConfig = useCallback(next => configConsumer.current(next), []);
   pausedRef.current = paused;
 
@@ -45,6 +51,8 @@ export function useMusicStream(baseUrl, connectionId, paused) {
     setSourceHistory({ sources: [] });
     setTranscriptionPending({});
     setTranscriptionErrors({});
+    setAutoAllPending(null);
+    setAutoAllError(null);
     setSkipped(0);
     setError(null);
     setTransport('connecting');
@@ -74,6 +82,8 @@ export function useMusicStream(baseUrl, connectionId, paused) {
         setSourceHistory({ sources: [] });
         setTranscriptionPending({});
         setTranscriptionErrors({});
+        setAutoAllPending(null);
+        setAutoAllError(null);
         transcriptionRevision = -1;
         sourceHistoryRevision = -1;
         active = new Map();
@@ -118,6 +128,24 @@ export function useMusicStream(baseUrl, connectionId, paused) {
           setTranscriptionErrors(previous => ({ ...previous, [id]: error.message }));
       } finally {
         if (!disposed && requestEpoch === epoch) setTranscriptionPending(previous => ({ ...previous, [id]: false }));
+      }
+    };
+    autoAllControl.current = async enabled => {
+      const requestEpoch = epoch;
+      setAutoAllPending({ enabled });
+      setAutoAllError(null);
+      try {
+        const response = await fetch(`${baseUrl.replace(/\/$/, '')}/api/transcription`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, signal: refreshController.signal,
+          body: JSON.stringify({ stream_id: requestEpoch, auto_all: enabled }),
+        });
+        const next = await response.json();
+        if (!response.ok) throw new Error(next.error || '一括テキスト化の切り替えに失敗しました。');
+        if (!disposed && requestEpoch === epoch) consumeTranscription(next);
+      } catch (error) {
+        if (!disposed && requestEpoch === epoch && error.name !== 'AbortError') setAutoAllError(error.message);
+      } finally {
+        if (!disposed && requestEpoch === epoch) setAutoAllPending(null);
       }
     };
     listen('status', (next) => {
@@ -208,13 +236,15 @@ export function useMusicStream(baseUrl, connectionId, paused) {
       refreshController.abort();
       configConsumer.current = () => {};
       transcriptionControl.current = async () => {};
+      autoAllControl.current = async () => {};
       source.close(); audioReceiver.reset();
     };
   }, [baseUrl, connectionId, audioReceiver]);
 
   return { config, status, transport, latest, history, enhanced, playback, acceptConfig, skipped, error, sourceHistory,
     transcription: { ...transcription, pending: transcriptionPending, errors: transcriptionErrors,
-      select: selectTranscription, connected: transport === 'connected' && status?.state === 'running' },
+      select: selectTranscription, connected: transport === 'connected' && status?.state === 'running',
+      autoAll: Boolean(transcription.auto_all), autoAllPending, autoAllError, setAutoAll: setTranscribeAll },
     clearHistory: () => { setHistory([]); setEnhanced((items) => Object.fromEntries(
       Object.entries(items).map(([id, item]) => [id, { ...item, packets: [] }]))); } };
 }

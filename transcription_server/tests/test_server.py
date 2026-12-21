@@ -132,7 +132,9 @@ def test_transcript_logging_is_enabled_only_at_verbose_level(caplog, level, expe
     ({"type": []}, False, "invalid_event"), ({"type": "response.create"}, False, "unsupported_event"),
     (pcm_event(), False, "session_not_configured"),
     ({"type": "session.update", "session": {}}, False, "invalid_session"),
-    (CONFIG, True, "session_already_configured"),
+    ({**CONFIG, "session": {**CONFIG["session"], "audio": {"input": {
+        **CONFIG["session"]["audio"]["input"], "noise_reduction": {"type": "near_field"}}}}},
+     True, "session_already_configured"),
     ({"type": "input_audio_buffer.append", "audio": "!!!!"}, True, "invalid_audio"),
     ({"type": "input_audio_buffer.commit"}, True, "input_audio_buffer_commit_empty"),
 ])
@@ -162,6 +164,65 @@ def test_session_rejects_unsupported_audio_models_and_vad(field, value):
         async with server() as (_, url), connect(url) as socket:
             await send(socket, event)
             assert (await receive(socket, "error"))["error"]["code"] == "invalid_session"
+    asyncio.run(run())
+
+
+def with_language(language):
+    event = json.loads(json.dumps(CONFIG))
+    event["session"]["audio"]["input"]["transcription"]["language"] = language
+    return event
+
+
+class LanguageRecognizer(Recognizer):
+    name = "language-recognizer"
+
+    def __init__(self):
+        super().__init__()
+        self.languages = []
+
+    @staticmethod
+    def normalize_language(language):
+        if language not in {"ja", "en"}:
+            raise ValueError(f"Unsupported language: {language}")
+        return language.upper()
+
+    def transcribe(self, audio, language=None):
+        self.languages.append(language)
+        return "text"
+
+
+def test_language_is_per_session_and_can_change_on_an_open_connection():
+    recognizer = LanguageRecognizer()
+    async def turn(socket):
+        for _ in range(3):
+            await send(socket, pcm_event())
+        await send(socket, {"type": "input_audio_buffer.commit"})
+        await receive(socket, PREFIX + "completed")
+    async def run():
+        async with server(recognizer) as (_, url), connect(url) as socket:
+            await send(socket, with_language("ja"))
+            await receive(socket, "session.updated")
+            await turn(socket)
+            # Same settings with another language: accepted without reconnecting.
+            await send(socket, with_language("en"))
+            await receive(socket, "session.updated")
+            await turn(socket)
+            # Omitting it falls back to the server's --language (None here).
+            await send(socket, CONFIG)
+            await receive(socket, "session.updated")
+            await turn(socket)
+    asyncio.run(run())
+    # Partials may run too; each turn's requests all carry that turn's language.
+    collapsed = [value for i, value in enumerate(recognizer.languages)
+                 if i == 0 or value != recognizer.languages[i - 1]]
+    assert collapsed == ["JA", "EN", None]
+
+
+def test_unsupported_session_language_is_rejected():
+    async def run():
+        async with server(LanguageRecognizer()) as (_, url), connect(url) as socket:
+            await send(socket, with_language("xx"))
+            assert (await receive(socket, "error"))["error"]["code"] == "invalid_language"
     asyncio.run(run())
 
 

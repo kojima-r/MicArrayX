@@ -7,7 +7,7 @@ const directions = Array.from({ length: 72 }, (_, id) => ({ id, azimuth_deg: id 
 const config = { protocol_version: 3, stream_id, channels: 8, sample_rate: 16000, device: 'micarrayx_capture',
   src_num: 1, threshold_db: 33, fft_len: 512, stft_step: 128, min_freq: 312.5,
   max_freq_exclusive: 8000, update_interval_seconds: .12, directions,
-  gsc: { enabled: true, mode: 'ds', encoding: 'pcm_s16le', channels: 1 },
+  gsc: { enabled: true, mode: 'ds', output: 'gsc', adapt: 'target_absent', encoding: 'pcm_s16le', channels: 1 },
   transcription: { available: true, reason: null, model: 'gpt-live-transcribe', sample_rate: 24000 },
   source_history: { enabled: true, max_sources: 20 },
   input_gain: { min_db: -40, max_db: 40, mode: 'software', clipping: 'full_scale' },
@@ -29,6 +29,7 @@ function session(prefix) {
 function configuration(state, prefix = '') {
   const p = state.parameters;
   return { ...config, config_revision: state.revision, parameters: p, src_num: p.music_src_num,
+    gsc: prefix.includes('ds-out') ? { ...config.gsc, output: 'ds' } : config.gsc,
     transcription: { ...config.transcription, available: prefix !== '/transcribe-no-key',
       reason: prefix === '/transcribe-no-key' ? 'サーバーの OPENAI_API_KEY を設定して再起動してください。' : null },
     threshold_db: p.thresh, min_freq: Math.ceil(p.min_freq / 31.25) * 31.25,
@@ -37,7 +38,7 @@ function configuration(state, prefix = '') {
     tracker: { max_diff_deg: p.max_diff_deg, min_interval_seconds: p.min_interval_seconds } };
 }
 const transcriptionSnapshot = state => ({ stream_id, revision: state.transcriptionRevision,
-  sessions: state.transcriptions.map(({ ticks, ...item }) => item) });
+  auto_all: Boolean(state.autoAll), sessions: state.transcriptions.map(({ ticks, ...item }) => item) });
 const historySnapshot = state => ({ stream_id, revision: state.historyRevision, sources: state.sourceHistory });
 function broadcastTranscription(state, prefix) {
   state.transcriptionRevision++;
@@ -65,6 +66,17 @@ const server = http.createServer(async (request, response) => {
       const parts = [];
       for await (const part of request) parts.push(part);
       const patch = JSON.parse(Buffer.concat(parts).toString());
+      if ('auto_all' in patch) {
+        // Mirrors SourceTranscriber.set_auto_all: off stops only what auto-all started.
+        state.autoAll = patch.auto_all;
+        if (!patch.auto_all) for (const item of state.transcriptions) if (item.auto && item.enabled) {
+          item.enabled = false; item.state = 'stopped';
+          item.utterances.forEach(utterance => { utterance.final = true; });
+        }
+        broadcastTranscription(state, prefix);
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify(transcriptionSnapshot(state))); return;
+      }
       let item = state.transcriptions.findLast(item => item.audio_stream_id === patch.audio_stream_id);
       if (patch.enabled && (!item || !item.enabled)) {
         item = { session_id: `transcription-${state.transcriptions.length}`, audio_stream_id: patch.audio_stream_id,
@@ -166,6 +178,17 @@ const server = http.createServer(async (request, response) => {
     const missing = tracked && sequence >= 7 && sequence <= 13;
     const targets = sources.map((source) => ({ ...source, audio_stream_id: `audio-source-${source.source_id}`,
       mode: 'ds', detected: !missing, silence_seconds: missing ? (sequence - 6) * .12 : 0 }));
+    if (state.autoAll) {
+      state.autoTried ??= new Set();
+      for (const target of targets) {
+        if (state.autoTried.has(target.audio_stream_id)) continue;
+        state.autoTried.add(target.audio_stream_id);
+        if (state.transcriptions.some(item => item.audio_stream_id === target.audio_stream_id && item.enabled)) continue;
+        state.transcriptions.push({ session_id: `transcription-${state.transcriptions.length}`, audio_stream_id: target.audio_stream_id,
+          source_id: target.source_id, enabled: true, state: 'connecting', error: null, utterances: [], ticks: 0, auto: true });
+        broadcastTranscription(state, prefix);
+      }
+    } else state.autoTried = new Set();
     send('frame', { stream_id, sequence, config_revision: state.revision, transcription_revision: state.transcriptionRevision,
       source_history_revision: state.historyRevision,
       published_at: Date.now() / 1000, processing_ms: 16.2,

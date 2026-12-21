@@ -128,7 +128,7 @@ def main(argv=None):
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--backend", choices=("faster-whisper", "qwen3-asr"), default="faster-whisper")
-    parser.add_argument("--model", help="Model name or local directory; default turbo / Qwen/Qwen3-ASR-1.7B")
+    parser.add_argument("--model", help="Model name or local directory; default on GPU turbo / Qwen/Qwen3-ASR-1.7B, on CPU small / Qwen/Qwen3-ASR-0.6B")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--device-index", type=int, default=0)
     parser.add_argument("--compute-type", choices=("default", "auto", "float16", "bfloat16", "float32", "int8", "int8_float16"), default="default")
@@ -146,7 +146,9 @@ def main(argv=None):
     parser.add_argument("--max-pending-turns", type=int, default=4)
     parser.add_argument("--verbose", action="store_true", help="Log inference timing and partial/final transcripts, with session/item IDs")
     args = parser.parse_args(argv)
-    args.model = args.model or ("Qwen/Qwen3-ASR-1.7B" if args.backend == "qwen3-asr" else "turbo")
+    # The default model depends on the device it ends up on (GPU: turbo / Qwen3-ASR-1.7B,
+    # CPU: small / Qwen3-ASR-0.6B), known only once the runtime is imported, so None is
+    # passed on and each recognizer chooses.
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     if args.device_index < 0 or min(args.beam_size, args.cpu_threads) < 1:
@@ -175,7 +177,8 @@ def main(argv=None):
     logging.getLogger("httpx2").setLevel(logging.WARNING)
     logging.getLogger("faster_whisper").setLevel(logging.WARNING)
     try:
-        LOGGER.info("Loading and warming local ASR model: %s (%s)", args.model, args.backend)
+        LOGGER.info("Loading and warming local ASR model: %s (%s)",
+                    args.model or "default for the device", args.backend)
         options = dict(device=args.device, device_index=args.device_index,
             compute_type=args.compute_type, language=None if args.language == "auto" else args.language,
             cpu_threads=args.cpu_threads,
